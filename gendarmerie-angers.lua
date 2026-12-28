@@ -2,12 +2,12 @@
 -- METHODE SIMPLE (1 ligne dans la barre de commande) : voir README.md du depot. Ou colle ce script dans un Script de ServerScriptService, lance Play, copie le modele, arrete, colle dans Workspace.
 local WS = game:GetService('Workspace')
 local old = WS:FindFirstChild('Gendarmerie_Angers') if old then old:Destroy() end
-local M = Instance.new('Model') M.Name = 'Gendarmerie_Angers' M.Parent = WS
+local spawn = WS:FindFirstChildOfClass('SpawnLocation') or WS:FindFirstChild('SpawnLocation', true) local OX, OY, OZ = 0, 0, 0 if spawn then OX = spawn.Position.X OY = spawn.Position.Y + 1 OZ = spawn.Position.Z + 70 else local cam = WS.CurrentCamera if cam then local f = cam.CFrame.LookVector OX = cam.CFrame.Position.X + f.X * 90 OZ = cam.CFrame.Position.Z + f.Z * 90 end end print('Construction gendarmerie a X=' .. OX .. ' Z=' .. OZ) local M = Instance.new('Model') M.Name = 'Gendarmerie_Angers' M.Parent = WS
 local BLEU = Color3.fromRGB(0,45,120) local BLEU2 = Color3.fromRGB(30,90,180)
 local BLANC = Color3.fromRGB(240,240,240) local GRIS = Color3.fromRGB(120,125,135)
 local NOIR = Color3.fromRGB(25,25,30) local VERRE = Color3.fromRGB(150,210,255)
 local function P(nom,sx,sy,sz,x,y,z,couleur,mat,collide)
- local p = Instance.new('Part') p.Name = nom p.Size = Vector3.new(sx,sy,sz) p.Position = Vector3.new(x,y,z)
+ local p = Instance.new('Part') p.Name = nom p.Size = Vector3.new(sx,sy,sz) p.Position = Vector3.new(x + OX, y + OY, z + OZ)
  p.Color = couleur p.Material = mat or Enum.Material.SmoothPlastic p.Anchored = true p.CanCollide = collide ~= false
  p.TopSurface = Enum.SurfaceType.Smooth p.BottomSurface = Enum.SurfaceType.Smooth p.Parent = M return p
 end
@@ -30,7 +30,7 @@ P('Dalle',90,1,70,0,-0.5,0,GRIS,Enum.Material.Concrete)
 P('Parking',70,0.2,22,0,0.1,42,NOIR,Enum.Material.Asphalt,false)
 for i=-3,3 do P('LigneParking',0.4,0.25,18,i*10,0.2,42,BLANC,nil,false) end
 P('Trottoir',64,0.4,6,0,0.2,24,Color3.fromRGB(180,180,180),Enum.Material.Concrete,false)
-P('SolInterieur',60,0.4,34,0,0.2,0,Color3.fromRGB(210,215,225),Enum.Material.Tile,false)
+P('SolInterieur',60,0.4,34,0,0.2,0,Color3.fromRGB(210,215,225),Enum.Material.SmoothPlastic,false)
 P('MurArriere',60,12,1,0,6,-17,BLANC,Enum.Material.Brick)
 P('MurGauche',1,12,34,-30,6,0,BLANC,Enum.Material.Brick)
 P('MurDroit',1,12,34,30,6,0,BLANC,Enum.Material.Brick)
@@ -59,7 +59,7 @@ for c=0,2 do local cz=-12+c*8
  P('BancCellule',8,1,2.5,24,0.8,cz,GRIS,Enum.Material.Concrete) P('Matelas',7,0.5,2.2,24,1.5,cz,BLEU2)
  for b=0,6 do P('Barreau',0.25,8,0.25,15.2,4,cz-3+b,NOIR,Enum.Material.Metal) end
  P('BarreHaut',0.3,0.3,6.4,15.2,8,cz,NOIR,Enum.Material.Metal)
- local pc=P('PanneauCellule',6,1.6,0.3,15,9.2,cz,NOIR) pc.CFrame=CFrame.new(15,9.2,cz)*CFrame.Angles(0,math.rad(-90),0) texte(pc,'CELLULE '..(c+1),NOIR)
+ local pc=P('PanneauCellule',6,1.6,0.3,15,9.2,cz,NOIR) pc.CFrame=CFrame.new(15 + OX,9.2 + OY,cz + OZ)*CFrame.Angles(0,math.rad(-90),0) texte(pc,'CELLULE '..(c+1),NOIR)
 end
 P('GarageSol',26,0.4,30,46,0.2,2,Color3.fromRGB(90,95,105),Enum.Material.Concrete,false)
 P('GarageMurDroit',1,10,30,59,5,2,BLANC,Enum.Material.Brick)
@@ -79,4 +79,4 @@ for _,pos in ipairs({{0,11,12},{-16,11,-8},{6,11,-11},{22,11,-8},{22,11,4},{46,9
 for _,x in ipairs({-30,0,30}) do P('Lampadaire',0.4,10,0.4,x,5,36,NOIR,Enum.Material.Metal) lampe(x,10.2,36) end
 for _,x in ipairs({-26,26}) do P('Pot',2.4,1.6,2.4,x,0.8,20,Color3.fromRGB(120,70,40)) local a=P('Arbre',3.4,3.4,3.4,x,3.6,20,Color3.fromRGB(40,140,60),Enum.Material.Grass) a.Shape=Enum.PartType.Ball end
 M.PrimaryPart=M:FindFirstChild('Dalle')
-print('Gendarmerie_Angers creee dans Workspace : deplace le modele a l endroit voulu.')
+print('✅ GENDARMERIE CREEE ! Modele Gendarmerie_Angers dans Workspace, devant le spawn a X=' .. OX .. ' Z=' .. OZ .. ' - deplace-le si besoin puis enregistre.')
