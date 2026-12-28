@@ -1,5 +1,5 @@
 -- GENDARMERIE COMPLETE - Map Angers (Roblox Studio)
--- 1. Ouvre ta map Angers dans Roblox Studio. 2. Onglet Affichage > Barre de commande. 3. Colle TOUT ce script et Entree. 4. Le modele Gendarmerie_Angers apparait dans Workspace : deplace-le a l'endroit voulu, puis enregistre.
+-- METHODE SIMPLE (1 ligne dans la barre de commande) : voir README.md du depot. Ou colle ce script dans un Script de ServerScriptService, lance Play, copie le modele, arrete, colle dans Workspace.
 local WS = game:GetService('Workspace')
 local old = WS:FindFirstChild('Gendarmerie_Angers') if old then old:Destroy() end
 local M = Instance.new('Model') M.Name = 'Gendarmerie_Angers' M.Parent = WS
@@ -12,7 +12,7 @@ local function P(nom,sx,sy,sz,x,y,z,couleur,mat,collide)
  p.TopSurface = Enum.SurfaceType.Smooth p.BottomSurface = Enum.SurfaceType.Smooth p.Parent = M return p
 end
 local function texte(part,txt,fond)
- local g = Instance.new('SurfaceGui') g.Face = Enum.NormalId.Front g.Parent = part
+ local g = Instance.new('SurfaceGui') g.Face = Enum.NormalId.Back g.Parent = part
  local t = Instance.new('TextLabel') t.Size = UDim2.fromScale(1,1) t.BackgroundColor3 = fond or BLEU
  t.Text = txt t.TextColor3 = BLANC t.Font = Enum.Font.GothamBold t.TextScaled = true t.Parent = g
 end
