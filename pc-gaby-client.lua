@@ -22,7 +22,7 @@ local Workspace = game:GetService("Workspace")
 
 local joueur = Players.LocalPlayer
 local TEAM_AUTORISEE = "GA | Garagiste"
-local VERSION = "v2 connexion seule"
+local VERSION = "v3 connexion seule"
 local DISTANCE_MAX = 18
 local pont = ReplicatedStorage:WaitForChild("PontGabyAutoService", 30)
 
@@ -65,6 +65,7 @@ local function texte(parent, txt, pos, taille, couleur, gras)
 end
 texte(fond, "GABY AUTO SERVICE", UDim2.fromOffset(20, 24), UDim2.fromOffset(480, 40), Color3.fromRGB(200, 30, 40), true).TextSize = 30
 texte(fond, "Connexion - GA | Garagiste", UDim2.fromOffset(20, 72), UDim2.fromOffset(480, 32), nil, true).TextSize = 22
+texte(fond, VERSION, UDim2.fromOffset(20, 488), UDim2.fromOffset(480, 22), Color3.fromRGB(150, 160, 175)).TextSize = 13
 local fermer = creer("TextButton", fond, {
 	Text = "X", Position = UDim2.fromOffset(468, 10), Size = UDim2.fromOffset(42, 42),
 	BackgroundColor3 = Color3.fromRGB(230, 230, 230), Font = Enum.Font.GothamBold, TextSize = 20,
