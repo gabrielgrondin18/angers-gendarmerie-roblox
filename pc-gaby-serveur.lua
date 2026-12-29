@@ -17,7 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local URL_APPS_SCRIPT = "https://script.google.com/macros/s/AKfycbzSdUe7KZXECjpf-0UV9wJRDQ53L35wgNT13qpSSIKxX9CILwWpE51q1EE0eZkLQLWqIw/exec"
 local TEAM_AUTORISEE = "GA | Garagiste"
-local VERSION = "v2 connexion seule"
+local VERSION = "v3 connexion seule"
 
 local pont = ReplicatedStorage:FindFirstChild("PontGabyAutoService")
 if not pont then
@@ -47,12 +47,36 @@ end
 -- Envoie une action utilisable vers Apps Script (connexion seule, v2).
 -- Il faut le doPost decrit dans pc-gaby-instructions.md, cote Apps Script,
 -- sinon ton site renvoie sa page HTML et on l'explique au joueur.
+local function lireJson(reponse)
+  if not reponse or not reponse.Body or reponse.Body == "" then return nil end
+  local ok, decode = pcall(function() return HttpService:JSONDecode(reponse.Body) end)
+  if ok and type(decode) == "table" and decode.message ~= nil then return decode end
+  return nil
+end
+local function suivreRedirection(reponse)
+  local suivi = 0
+  while reponse and (reponse.StatusCode == 301 or reponse.StatusCode == 302 or reponse.StatusCode == 303) and suivi < 3 do
+    local lieu = reponse.Headers and (reponse.Headers.Location or reponse.Headers.location)
+    if not lieu then break end
+    suivi = suivi + 1
+    local ok, rep = pcall(function() return HttpService:RequestAsync({Url = lieu, Method = "GET"}) end)
+    if not ok then return reponse end
+    reponse = rep
+  end
+  return reponse
+end
 local function envoyer(joueur, donnees)
   if not HttpService.HttpEnabled then
     return "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."
   end
-  donnees.joueurRoblox = joueur.Name
   donnees.team = joueur.Team and joueur.Team.Name or ""
+  donnees.joueurRoblox = joueur.Name
+  -- Ticket aleatoire : Apps Script garde le resultat sous ce ticket, car Roblox
+  -- ne recupere pas le JSON apres la redirection 302 de Google (405 constate,
+  -- alors que doPost s'execute bien). Le code d'acces reste dans le corps du
+  -- POST, jamais dans une URL, un message ou un log ; seul le ticket va en GET.
+  local ticket = HttpService:GenerateGUID(false)
+  donnees.ticket = ticket
   local corps = HttpService:JSONEncode(donnees)
   local okReq, reponse = pcall(function()
     return HttpService:RequestAsync({Url = URL_APPS_SCRIPT, Method = "POST", Headers = {["Content-Type"] = "application/json"}, Body = corps})
@@ -61,28 +85,31 @@ local function envoyer(joueur, donnees)
     if tostring(reponse):lower():find("not enabled", 1, true) then
       return "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."
     end
-    return "[" .. VERSION .. "] Apps Script injoignable (requete refusee avant reponse). Verifie les requetes HTTP du jeu."
+    return "[" .. VERSION .. "] Apps Script injoignable (POST refuse avant reponse). Verifie les requetes HTTP du jeu."
   end
-  -- Google repond souvent par une redirection 302 vers script.googleusercontent.com :
-  -- on la suit nous-memes en GET. Le code d'acces reste dans le corps du POST, jamais dans une URL ni un log.
-  local suivi = 0
-  while reponse and (reponse.StatusCode == 301 or reponse.StatusCode == 302 or reponse.StatusCode == 303 or reponse.StatusCode == 307 or reponse.StatusCode == 308) and suivi < 3 do
-    local lieu = reponse.Headers and (reponse.Headers.Location or reponse.Headers.location)
-    if not lieu then break end
-    suivi = suivi + 1
-    local ok2, rep2 = pcall(function() return HttpService:RequestAsync({Url = lieu, Method = "GET"}) end)
-    if not ok2 then return "[" .. VERSION .. "] Apps Script injoignable apres la redirection Google." end
-    reponse = rep2
+  local codePost = reponse and reponse.StatusCode or 0
+  local decode = lireJson(suivreRedirection(reponse))
+  if decode then
+    print("[PC Gaby] " .. VERSION .. " : reponse Apps Script recue (POST HTTP " .. tostring(codePost) .. ").")
+    return "[" .. VERSION .. "] " .. tostring(decode.message)
   end
-  if not reponse or not reponse.Body or reponse.Body == "" then
-    return "[" .. VERSION .. "] Reponse vide d'Apps Script (HTTP " .. tostring(reponse and reponse.StatusCode) .. ")."
+  local codeGet = 0
+  for essai = 1, 10 do
+    task.wait(0.7)
+    local okGet, repGet = pcall(function()
+      return HttpService:RequestAsync({Url = URL_APPS_SCRIPT .. "?action=resultatRoblox&ticket=" .. ticket, Method = "GET"})
+    end)
+    if okGet then
+      repGet = suivreRedirection(repGet)
+      codeGet = repGet and repGet.StatusCode or 0
+      local resultat = lireJson(repGet)
+      if resultat and not resultat.enAttente then
+        print("[PC Gaby] " .. VERSION .. " : resultat recupere par ticket (POST HTTP " .. tostring(codePost) .. ", GET HTTP " .. tostring(codeGet) .. ").")
+        return "[" .. VERSION .. "] " .. tostring(resultat.message)
+      end
+    end
   end
-  local okJson, decode = pcall(function() return HttpService:JSONDecode(reponse.Body) end)
-  if not okJson or type(decode) ~= "table" then
-    return "[" .. VERSION .. "] Apps Script a repondu (HTTP " .. tostring(reponse.StatusCode) .. ") mais pas en JSON : doPost absent ou deploiement pas a jour cote Apps Script."
-  end
-  print("[PC Gaby] " .. VERSION .. " : reponse Apps Script recue (HTTP " .. tostring(reponse.StatusCode) .. ").")
-  return "[" .. VERSION .. "] " .. tostring(decode.message or (decode.ok and "Connexion reussie." or "Refuse par Apps Script."))
+  return "[" .. VERSION .. "] Pas de resultat Apps Script (POST HTTP " .. tostring(codePost) .. ", GET ticket HTTP " .. tostring(codeGet) .. "). Reessaie dans un moment."
 end
 
 pont.OnServerInvoke = function(joueur, action, a, b)
