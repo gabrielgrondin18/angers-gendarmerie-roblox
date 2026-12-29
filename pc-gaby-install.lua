@@ -146,7 +146,7 @@ local refus = creer("TextLabel", gui, {Name = "Refus", Visible = false, AnchorPo
 	Text = "Acces refuse : ce PC est reserve a la team GA | Garagiste."})
 creer("UICorner", refus, {CornerRadius = UDim.new(0, 14)})
 local fond = creer("Frame", gui, {Name = "Fenetre", Visible = false, AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(520, 720),
+	Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(520, 520),
 	BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0})
 creer("UICorner", fond, {CornerRadius = UDim.new(0, 16)})
 local function texte(txt, pos, taille, couleur, gras)
@@ -178,7 +178,6 @@ champCode:GetPropertyChangedSignal("Text"):Connect(function()
 	if #affiche > #vraiCode then vraiCode ..= affiche:sub(#vraiCode + 1) else vraiCode = vraiCode:sub(1, #affiche) end
 	masquage = true; champCode.Text = string.rep("*", #vraiCode); masquage = false
 end)
-local champDemande = champ(425, "Demande a envoyer a Apps Script", "Ecris ta demande...")
 local function bouton(txt, y, couleur, largeur)
 	local b = creer("TextButton", fond, {Text = txt, Position = UDim2.fromOffset((520 - largeur) / 2, y),
 		Size = UDim2.fromOffset(largeur, 50), BackgroundColor3 = couleur, TextColor3 = Color3.new(1, 1, 1),
@@ -187,8 +186,7 @@ local function bouton(txt, y, couleur, largeur)
 	return b
 end
 local boutonConnexion = bouton("SE CONNECTER", 350, Color3.fromRGB(0, 110, 255), 220)
-local boutonEnvoyer = bouton("ENVOYER LA DEMANDE", 540, Color3.fromRGB(200, 30, 40), 260)
-local statut = texte("", UDim2.fromOffset(25, 615), UDim2.fromOffset(470, 95), Color3.fromRGB(80, 80, 80))
+local statut = texte("", UDim2.fromOffset(25, 420), UDim2.fromOffset(470, 80), Color3.fromRGB(80, 80, 80))
 statut.TextSize = 15
 local function montrerRefus()
 	fond.Visible = false; refus.Visible = true
@@ -222,18 +220,6 @@ boutonConnexion.MouseButton1Click:Connect(function()
 	task.spawn(function()
 		local ok, r = pcall(function() return pont:InvokeServer("connexion", champEmploye.Text, code) end)
 		statut.Text = (ok and tostring(r)) or "Envoi impossible : verifie les requetes HTTP."
-	end)
-end)
-boutonEnvoyer.MouseButton1Click:Connect(function()
-	if not dansLaTeam() then montrerRefus() return end
-	if champDemande.Text == "" then statut.Text = "Ecris ta demande avant de l'envoyer." return end
-	if not pont then statut.Text = "Serveur introuvable : relance la ligne d'installation." return end
-	statut.Text = "Envoi de la demande a Apps Script..."
-	local t = champDemande.Text
-	task.spawn(function()
-		local ok, r = pcall(function() return pont:InvokeServer("demande", t) end)
-		statut.Text = (ok and tostring(r)) or "Envoi impossible : verifie les requetes HTTP."
-		if ok then champDemande.Text = "" end
 	end)
 end)
 print("[PC Gaby] Fenetre prete. Clique l'ecran du PC ou touche E pres du PC (team GA | Garagiste).")
