@@ -1,5 +1,5 @@
 --[[
-  PC GABY AUTO SERVICE - SERVEUR (Script normal)
+  PC GABY AUTO SERVICE - SERVEUR v5 (Script normal, clic ou touche E)
   Reserve a la team : GA | Garagiste (controle aussi cote serveur,
   donc un joueur hors team ne peut rien lire ni envoyer, meme en trichant)
   ============================================================
@@ -17,7 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local URL_APPS_SCRIPT = "https://script.google.com/macros/s/AKfycbzSdUe7KZXECjpf-0UV9wJRDQ53L35wgNT13qpSSIKxX9CILwWpE51q1EE0eZkLQLWqIw/exec"
 local TEAM_AUTORISEE = "GA | Garagiste"
-local VERSION = "v4 accueil site"
+local VERSION = "v5 clic+E, ecran pc garage"
 
 local pont = ReplicatedStorage:FindFirstChild("PontGabyAutoService")
 if not pont then
@@ -26,11 +26,11 @@ if not pont then
 	pont.Parent = ReplicatedStorage
 end
 
-local function dansLaTeam(joueur)
-	return joueur.Team ~= nil and joueur.Team.Name == TEAM_AUTORISEE
+local function normaliserTeam(nom)return (tostring(nom or ""):lower():gsub("%s*|%s*", "|"):gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " "))endlocal function dansLaTeam(joueur)
+	return joueur.Team ~= nil and normaliserTeam(joueur.Team.Name) == normaliserTeam(TEAM_AUTORISEE)
 end
 
--- Lit ton site et dit ce qu'il affiche (Roblox ne peut pas afficher le HTML,
+local ouvrirEvent = ReplicatedStorage:FindFirstChild("PcGabyOuvrir") or Instance.new("RemoteEvent"); ouvrirEvent.Name = "PcGabyOuvrir"; ouvrirEvent.Parent = ReplicatedStorage; local demandeEvent = ReplicatedStorage:FindFirstChild("PcGabyDemandeOuverture") or Instance.new("RemoteEvent"); demandeEvent.Name = "PcGabyDemandeOuverture"; demandeEvent.Parent = ReplicatedStorage; local dernierRefus = {}; local function ouvrirOuRefus(joueur) if dansLaTeam(joueur) then ouvrirEvent:FireClient(joueur, "ouvrir") else local t = os.clock(); if not dernierRefus[joueur] or t - dernierRefus[joueur] > 3 then dernierRefus[joueur] = t; print("[PC Gaby] v5 clic refuse, team=" .. tostring(joueur.Team and joueur.Team.Name or "aucune")); ouvrirEvent:FireClient(joueur, "refus", joueur.Team and joueur.Team.Name or "aucune") end end end; local Workspace = game:GetService("Workspace"); local piecesPc = {}; local deja = {}; local dernierCompte = -1; local function nomPc(n) n = tostring(n or ""):lower(); return n == "pc" or n:sub(1, 3) == "pc " or n:sub(1, 3) == "pc-" or n:sub(1, 3) == "pc_" or n:find("ecran", 1, true) ~= nil or n:find("screen", 1, true) ~= nil or n:find("ordinateur", 1, true) ~= nil or n:find("gaby auto", 1, true) ~= nil end; local function estCandidate(piece) local a = piece; while a and a ~= Workspace do if nomPc(a.Name) then return true end; a = a.Parent end; return false end; local function installerSur(piece) piece.CanQuery = true; if deja[piece] and piece:FindFirstChild("PcGabyClic") then return end; deja[piece] = true; local clic = piece:FindFirstChild("PcGabyClic") or Instance.new("ClickDetector"); clic.Name = "PcGabyClic"; clic.MaxActivationDistance = 32; clic.Parent = piece; clic.MouseClick:Connect(ouvrirOuRefus) end; local function chercherEcrans() local trouvees = {}; local cible = nil; local volume = -1; for _, d in ipairs(Workspace:GetDescendants()) do if d:IsA("BasePart") and estCandidate(d) then table.insert(trouvees, d); installerSur(d); if d.Transparency < 1 then local v = d.Size.X * d.Size.Y * d.Size.Z; if v > volume then volume = v; cible = d end end end end; piecesPc = trouvees; for _, d in ipairs(trouvees) do local p = d:FindFirstChild("PcGabyPrompt"); if p and d ~= cible then p:Destroy() end end; if cible and not cible:FindFirstChild("PcGabyPrompt") then local prompt = Instance.new("ProximityPrompt"); prompt.Name = "PcGabyPrompt"; prompt.ActionText = "Ouvrir le PC Gaby"; prompt.ObjectText = "GABY AUTO SERVICE"; prompt.KeyboardKeyCode = Enum.KeyCode.E; prompt.HoldDuration = 0; prompt.MaxActivationDistance = 16; prompt.RequiresLineOfSight = false; prompt.Parent = cible; prompt.Triggered:Connect(ouvrirOuRefus) end; if #trouvees ~= dernierCompte then dernierCompte = #trouvees; if cible then print("[PC Gaby] v5 pret, ecran trouve: " .. cible:GetFullName() .. " (" .. #trouvees .. " pieces cliquables, clic ou E)") else warn("[PC Gaby] v5 : aucun ecran trouve. Renomme le modele du PC en 'pc garage' ou une piece en 'EcranPC'.") end end end; demandeEvent.OnServerEvent:Connect(function(joueur) local perso = joueur.Character; local racine = perso and perso:FindFirstChild("HumanoidRootPart"); local proche = #piecesPc == 0; if racine then for _, piece in ipairs(piecesPc) do if (piece.Position - racine.Position).Magnitude <= 24 then proche = true; break end end end; if proche then ouvrirOuRefus(joueur) else ouvrirEvent:FireClient(joueur, "loin") end end); local replanifie = false; Workspace.DescendantAdded:Connect(function(d) if (d:IsA("BasePart") or d:IsA("Model")) and estCandidate(d) and not replanifie then replanifie = true; task.delay(1, function() replanifie = false; chercherEcrans() end) end end); task.spawn(chercherEcrans); task.delay(5, chercherEcrans); print("[PC Gaby] v5 serveur pret, team exigee: " .. TEAM_AUTORISEE); -- Lit ton site (v5)
 -- donc on reconnait le titre et l'ecran de connexion dans le contenu lu).
 local function lireSite()
 	local ok, html = pcall(function() return HttpService:GetAsync(URL_APPS_SCRIPT) end)
