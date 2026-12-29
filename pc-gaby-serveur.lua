@@ -124,7 +124,7 @@ pont.OnServerInvoke = function(joueur, action, a, b)
 		return envoyer(joueur, { action = "connexion", employe = employe, code = code })
 	
 	end
-	return "Action inconnue."
+	if action == "ecran" then return envoyer(joueur, { action = tostring(a), session = tostring(b) }) end; return "Action inconnue."
 end
 
 print("[PC Gaby] Serveur " .. VERSION .. " pret, reserve a la team GA | Garagiste.")
