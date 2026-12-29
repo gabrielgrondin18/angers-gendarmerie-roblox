@@ -1,11 +1,10 @@
-# PC Gaby Auto Service - v3 connexion seule
+# PC Gaby Auto Service - v4 accueil site
 
-## Ce qui a change (v3)
-- Fenetre 520x520 **connexion seule**, mention **v3 connexion seule** en bas : si tu vois v2, relance l'installation ci-dessous.
-- Correctif 405 : le POST arrivait bien a Apps Script (doPost s'executait), mais Roblox ne recuperait pas le JSON apres la redirection 302 de Google vers script.googleusercontent.com (405). Maintenant le serveur envoie un **ticket aleatoire** dans le POST, Apps Script garde le resultat sous ce ticket 2 minutes, et Roblox le recupere en GET. Le code d'acces reste uniquement dans le corps du POST, jamais en URL ni log ; seul le ticket va en GET.
-- Diagnostic : en cas d'echec, le statut affiche le code HTTP du POST et du GET ticket.
-- Cote Apps Script : **Roblox.gs** doPost + resultat par ticket, deploiement existant **version 63**, meme lien /exec. Rien a faire cote Apps Script.
-- L'installateur enleve toujours les anciens scripts Gaby copies a la main et annonce chaque retrait dans la Sortie.
+## Ce qui a change (v4)
+- Apres connexion reussie, la fenetre ouvre **l'accueil comme le site** : nom/poste/role de l'employe, rubriques Facturer, Clients, Location, Achat vehicule, Fiche client, Archives, Nouveau devis, Tableau de bord, Employes, Designations, et bouton Se deconnecter. Mention **v4 accueil site** en bas.
+- Ecrans branches en vrai (lecture, session obligatoire) : **Clients, Location, Achat vehicule (vehicules), Archives, Nouveau devis (liste devis), Tableau de bord**. Les donnees viennent des memes fonctions que le site, via le ticket resultat v3 ; la session temporaire est liee a l'employe, le code d'acces n'est jamais renvoye ni journalise.
+- Ecrans en cours (message clair dans la fenetre, pas de bouton mort) : **Facturer, Fiche client, Employes, Designations** — formulaires complets a recreer dans une prochaine version, utilise le site pour ceux-la.
+- Cote Apps Script : Roblox.gs v4 (session + ecrans), deploiement existant **version 65**, meme lien /exec. Rien a faire cote Apps Script.
 
 ## Fais exactement ca dans Roblox Studio
 1. **Arrete le Play** si un test tourne (bouton Stop).
@@ -16,7 +15,7 @@
 loadstring(game:HttpGet("https://raw.githubusercontent.com/gabrielgrondin18/angers-gendarmerie-roblox/main/pc-gaby-install.lua"))()
 ```
 
-4. Dans la **Sortie**, verifie `[PC Gaby] INSTALLE v3 connexion seule ! ...`.
+4. Dans la **Sortie**, verifie `[PC Gaby] INSTALLE v4 accueil site ! ...`.
 5. **Publie** le jeu : Fichier > Publier sur Roblox.
-6. Reteste : team **GA | Garagiste**, clique l'ecran du PC ou appuie sur **E**. La fenetre doit montrer **v3 connexion seule** en bas, sans champ demande. Le statut doit commencer par `[v3 connexion seule]` suivi du message Apps Script (connexion reussie ou identifiants incorrects), plus de 405.
+6. Reteste : team **GA | Garagiste**, clique l'ecran du PC ou appuie sur **E**, connecte-toi. La fenetre doit montrer **v4 accueil site** en bas, puis ouvrir l'**Accueil** avec ton nom et les rubriques comme le site. Clique par exemple **Tableau de bord** ou **Clients** : les donnees du site s'affichent dans la zone blanche defilante.
 7. Si le statut dit HTTP desactive : Accueil > Parametres du jeu > Securite > **Autoriser les requetes HTTP**, puis republie.
