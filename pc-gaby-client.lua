@@ -22,12 +22,12 @@ local Workspace = game:GetService("Workspace")
 
 local joueur = Players.LocalPlayer
 local TEAM_AUTORISEE = "GA | Garagiste"
-local VERSION = "v4 accueil site"
-local DISTANCE_MAX = 18
+local VERSION = "v5 clic+E, ecran pc garage"
+local DISTANCE_MAX = 24
 local pont = ReplicatedStorage:WaitForChild("PontGabyAutoService", 30)
 
 local function dansLaTeam()
-	return joueur.Team ~= nil and joueur.Team.Name == TEAM_AUTORISEE
+	local n = tostring(joueur.Team and joueur.Team.Name or ""):lower():gsub("%s*|%s*", "|"):gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " "); return joueur.Team ~= nil and n == "ga|garagiste"
 end
 local function creer(classe, parent, proprietes)
 	local o = Instance.new(classe)
@@ -220,7 +220,7 @@ end)
 
 local function estEcran(piece)
 	local n = string.lower(piece.Name)
-	return n:find("ecran", 1, true) or n:find("screen", 1, true) or n == "pc" or n:find("ordinateur", 1, true)
+	local a = piece; while a and a ~= Workspace do local m = string.lower(a.Name); if m == "pc" or m:sub(1, 3) == "pc " or m:sub(1, 3) == "pc-" or m:sub(1, 3) == "pc_" or m:find("ecran", 1, true) or m:find("screen", 1, true) or m:find("ordinateur", 1, true) or m:find("gaby auto", 1, true) then return true end; a = a.Parent end; return false
 end
 UserInputService.InputBegan:Connect(function(entree, dejaTraite)
 	if dejaTraite or fond.Visible then return end
@@ -239,4 +239,4 @@ UserInputService.InputBegan:Connect(function(entree, dejaTraite)
 		ouvrir()
 	end
 end)
-print("[PC Gaby] Pret, reserve a la team GA | Garagiste : clique sur EcranPC.")
+local guiMessage = creer("ScreenGui", joueur:WaitForChild("PlayerGui"), {Name = "PcGabyMessageGui", ResetOnSpawn = false, DisplayOrder = 20}); local etiquetteMessage = creer("TextLabel", guiMessage, {Text = "", Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 70), Size = UDim2.fromOffset(520, 44), BackgroundColor3 = Color3.fromRGB(30, 30, 36), TextColor3 = Color3.fromRGB(255, 255, 255), Font = Enum.Font.GothamBold, TextSize = 16, TextWrapped = true}); creer("UICorner", etiquetteMessage, {CornerRadius = UDim.new(0, 10)}); local function montrerMessage(texte) etiquetteMessage.Text = texte; etiquetteMessage.Visible = true; task.delay(4, function() if etiquetteMessage.Text == texte then etiquetteMessage.Visible = false end end) end; local demandeEvent = nil; task.spawn(function() local ouvrirEvent = ReplicatedStorage:WaitForChild("PcGabyOuvrir", 15); demandeEvent = ReplicatedStorage:WaitForChild("PcGabyDemandeOuverture", 15); if ouvrirEvent then ouvrirEvent.OnClientEvent:Connect(function(quoi, team) if quoi == "ouvrir" then ouvrir() elseif quoi == "refus" then montrerMessage("PC Gaby reserve a la team GA | Garagiste (ta team : " .. tostring(team or "aucune") .. ")"); ouvrir() elseif quoi == "loin" then montrerMessage("Approche-toi du PC Gaby, puis clique ou appuie sur E.") end end); print("[PC Gaby] v5 client pret, ouverture serveur branchee (clic ou E)") else warn("[PC Gaby] v5 client : PcGabyOuvrir introuvable, le serveur v5 tourne-t-il ? Le clic local reste actif.") end end); UserInputService.InputBegan:Connect(function(entree, dejaTraite) if dejaTraite or fond.Visible or entree.KeyCode ~= Enum.KeyCode.E then return end; local perso = joueur.Character; local racine = perso and perso:FindFirstChild("HumanoidRootPart"); if not racine then return end; for _, d in ipairs(Workspace:GetDescendants()) do if d:IsA("BasePart") and estEcran(d) and (d.Position - racine.Position).Magnitude <= 16 then if demandeEvent then demandeEvent:FireServer() else ouvrir() end; return end end end); print("[PC Gaby] v5 client pret, reserve a la team GA | Garagiste : clique sur l'ecran du pc garage ou appuie sur E pres du PC.")
