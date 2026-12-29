@@ -50,7 +50,7 @@ creer("UICorner", refus, { CornerRadius = UDim.new(0, 14) })
 
 local fond = creer("Frame", gui, {
 	Name = "Fenetre", Visible = false, AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(520, 560),
+	Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(520, 520),
 	BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0,
 })
 creer("UICorner", fond, { CornerRadius = UDim.new(0, 16) })
@@ -96,7 +96,7 @@ local bouton = creer("TextButton", fond, {
 	Font = Enum.Font.GothamBold, TextSize = 18,
 })
 creer("UICorner", bouton, { CornerRadius = UDim.new(0, 10) })
-local statut = texte(fond, "", UDim2.fromOffset(25, 420), UDim2.fromOffset(470, 120), Color3.fromRGB(80, 80, 80))
+local statut = texte(fond, "", UDim2.fromOffset(25, 420), UDim2.fromOffset(470, 80), Color3.fromRGB(80, 80, 80))
 statut.TextSize = 15
 
 local function ouvrir()
@@ -152,27 +152,3 @@ UserInputService.InputBegan:Connect(function(entree, dejaTraite)
 	end
 end)
 print("[PC Gaby] Pret, reserve a la team GA | Garagiste : clique sur EcranPC.")
--- UTILISABLE : en plus de la connexion, la team peut envoyer une demande
--- (texte libre) qui part vers Apps Script via le serveur. Hors team : refuse.
-fond.Size = UDim2.fromOffset(520, 720)
-statut.Position = UDim2.fromOffset(25, 615)
-statut.Size = UDim2.fromOffset(470, 95)
-local champDemande = champ(425, "Demande a envoyer a Apps Script", "Ecris ta demande (ex : un client attend, une piece a commander...)")
-local boutonEnvoyer = creer("TextButton", fond, {
-	Text = "ENVOYER LA DEMANDE", Position = UDim2.fromOffset(140, 540), Size = UDim2.fromOffset(240, 50),
-	BackgroundColor3 = Color3.fromRGB(200, 30, 40), TextColor3 = Color3.new(1, 1, 1),
-	Font = Enum.Font.GothamBold, TextSize = 17,
-})
-creer("UICorner", boutonEnvoyer, { CornerRadius = UDim.new(0, 10) })
-boutonEnvoyer.MouseButton1Click:Connect(function()
-	if not dansLaTeam() then ouvrir() return end
-	if champDemande.Text == "" then statut.Text = "Ecris ta demande avant de l'envoyer." return end
-	if not pont then statut.Text = "Serveur introuvable (voir pc-gaby-serveur.lua)." return end
-	statut.Text = "Envoi de la demande a Apps Script..."
-	local texteDemande = champDemande.Text
-	task.spawn(function()
-		local ok, reponse = pcall(function() return pont:InvokeServer("demande", texteDemande) end)
-		statut.Text = (ok and tostring(reponse)) or "Envoi impossible : verifie les requetes HTTP du jeu."
-		if ok then champDemande.Text = "" end
-	end)
-end)
