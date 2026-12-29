@@ -22,7 +22,7 @@ local Workspace = game:GetService("Workspace")
 
 local joueur = Players.LocalPlayer
 local TEAM_AUTORISEE = "GA | Garagiste"
-local VERSION = "v3 connexion seule"
+local VERSION = "v4 accueil site"
 local DISTANCE_MAX = 18
 local pont = ReplicatedStorage:WaitForChild("PontGabyAutoService", 30)
 
