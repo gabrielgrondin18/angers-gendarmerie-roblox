@@ -120,6 +120,92 @@ joueur:GetPropertyChangedSignal("Team"):Connect(function()
 	if fond.Visible and not dansLaTeam() then fond.Visible = false end
 end)
 fermer.MouseButton1Click:Connect(function() fond.Visible = false end)
+-- ===== Accueil comme le site (apres connexion reussie) =====
+local sessionRoblox = nil
+local accueil = creer("Frame", fond, {Name = "Accueil", Position = UDim2.fromOffset(0, 70), Size = UDim2.fromOffset(520, 430), BackgroundColor3 = Color3.fromRGB(245, 246, 248), BorderSizePixel = 0, Visible = false, ZIndex = 5})
+local function etiquette(parent, txt, x, y, w, h, taille, gras)
+  local l = creer("TextLabel", parent, {Text = txt, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(30, 35, 45), Font = gras and Enum.Font.GothamBold or Enum.Font.Gotham, TextSize = taille, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 6})
+  return l
+end
+etiquette(accueil, "Accueil", 20, 2, 300, 30, 22, true)
+local infoEmploye = etiquette(accueil, "", 20, 32, 480, 24, 14, false)
+local statutAccueil = etiquette(accueil, "", 20, 392, 480, 34, 13, false)
+local defile = creer("ScrollingFrame", accueil, {Position = UDim2.fromOffset(20, 248), Size = UDim2.fromOffset(480, 138), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, CanvasSize = UDim2.fromOffset(0, 0), ScrollBarThickness = 6, ZIndex = 6})
+creer("UICorner", defile, {CornerRadius = UDim.new(0, 8)})
+local texteEcran = etiquette(defile, "", 10, 6, 455, 120, 14, false)
+texteEcran.TextYAlignment = Enum.TextYAlignment.Top
+local function afficherTexteEcran(txt)
+  texteEcran.Text = txt
+  local hauteur = math.max(120, texteEcran.TextBounds.Y + 16)
+  texteEcran.Size = UDim2.fromOffset(455, hauteur)
+  defile.CanvasSize = UDim2.fromOffset(0, hauteur + 12)
+  defile.CanvasPosition = Vector2.new(0, 0)
+end
+local function rendre(valeur, niveau, lignes)
+  if #lignes > 220 then return end
+  local retrait = string.rep("  ", niveau)
+  if type(valeur) == "table" then
+    local estListe = #valeur > 0
+    if estListe then
+      for i, item in ipairs(valeur) do
+        if type(item) == "table" then table.insert(lignes, retrait .. "- " .. i .. ".") rendre(item, niveau + 1, lignes)
+        else table.insert(lignes, retrait .. "- " .. tostring(item)) end
+      end
+    else
+      local cles = {} for k in pairs(valeur) do table.insert(cles, tostring(k)) end table.sort(cles)
+      for _, k in ipairs(cles) do
+        local v = valeur[k]
+        if type(v) == "table" then table.insert(lignes, retrait .. k .. " :") rendre(v, niveau + 1, lignes)
+        else table.insert(lignes, retrait .. k .. " : " .. tostring(v)) end
+      end
+    end
+  else table.insert(lignes, retrait .. tostring(valeur)) end
+end
+local function afficherEcran(titre, action)
+  if not action then
+    statutAccueil.Text = titre .. " : ecran en cours de recreation dans Roblox, utilise le site pour cet ecran."
+    afficherTexteEcran(titre .. "
+
+Ecran en cours : ce formulaire complet arrive dans une prochaine version. Le reste du menu fonctionne deja.")
+    return
+  end
+  statutAccueil.Text = "Chargement : " .. titre .. "..."
+  task.spawn(function()
+    local ok, r = pcall(function() return pont:InvokeServer("ecran", action, sessionRoblox) end)
+    if not ok or type(r) ~= "table" then statutAccueil.Text = "Le serveur n'a pas repondu." return end
+    statutAccueil.Text = tostring(r.message or titre)
+    if r.sessionExpiree then accueil.Visible = false sessionRoblox = nil statut.Text = tostring(r.message) return end
+    if r.donnees ~= nil then local lignes = {titre, ""} rendre(r.donnees, 0, lignes) afficherTexteEcran(table.concat(lignes, "
+"))
+    else afficherTexteEcran(titre .. "
+
+" .. tostring(r.message or "")) end
+  end)
+end
+local rubriques = {{"Facturer", nil}, {"Clients", "clients"}, {"Location", "locations"}, {"Achat vehicule", "vehicules"}, {"Fiche client", nil}, {"Archives", "archives"}, {"Nouveau devis", "devis"}, {"Tableau de bord", "dashboard"}, {"Employes", nil}, {"Designations", nil}}
+for i, rubrique in ipairs(rubriques) do
+  local colonne = (i - 1) % 2 local ligne = math.floor((i - 1) / 2)
+  local b = creer("TextButton", accueil, {Text = rubrique[1], Position = UDim2.fromOffset(20 + colonne * 245, 62 + ligne * 37), Size = UDim2.fromOffset(235, 32), BackgroundColor3 = Color3.fromRGB(0, 110, 255), TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 15, ZIndex = 6})
+  creer("UICorner", b, {CornerRadius = UDim.new(0, 8)})
+  local titre, action = rubrique[1], rubrique[2]
+  b.MouseButton1Click:Connect(function() afficherEcran(titre, action) end)
+end
+local boutonDeco = creer("TextButton", accueil, {Text = "Se deconnecter", Position = UDim2.fromOffset(350, 4), Size = UDim2.fromOffset(150, 30), BackgroundColor3 = Color3.fromRGB(200, 40, 40), TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14, ZIndex = 6})
+creer("UICorner", boutonDeco, {CornerRadius = UDim.new(0, 8)})
+boutonDeco.MouseButton1Click:Connect(function()
+  local s = sessionRoblox sessionRoblox = nil accueil.Visible = false
+  statut.Text = "Deconnecte. A bientot !"
+  if s and pont then task.spawn(function() pcall(function() return pont:InvokeServer("ecran", "deconnexion", s) end) end) end
+end)
+local function afficherAccueil(r)
+  sessionRoblox = r.session
+  infoEmploye.Text = tostring(r.nom or "") .. (r.poste and r.poste ~= "" and (" - " .. tostring(r.poste)) or "") .. (r.role and r.role ~= "" and (" (" .. tostring(r.role) .. ")") or "")
+  accueil.Visible = true
+  statutAccueil.Text = tostring(r.message or "Bienvenue !")
+  afficherTexteEcran("Bienvenue sur Gaby Auto Service.
+
+Choisis une rubrique ci-dessus, comme sur le site : Facturer, Clients, Location, Achat vehicule, Fiche client, Archives, Nouveau devis, Tableau de bord, Employes, Designations.")
+end
 bouton.MouseButton1Click:Connect(function()
 	if not dansLaTeam() then ouvrir() return end
 	if champEmploye.Text == "" or vraiCode == "" then statut.Text = "Ecris le nom de l'employe et le code d'acces." return end
@@ -128,7 +214,7 @@ bouton.MouseButton1Click:Connect(function()
 	local code = vraiCode; vraiCode = ""; masquage = true; champCode.Text = ""; masquage = false
 	task.spawn(function()
 		local ok, reponse = pcall(function() return pont:InvokeServer("connexion", champEmploye.Text, code) end)
-		statut.Text = (ok and tostring(reponse)) or "Envoi impossible : verifie les requetes HTTP du jeu."
+		if ok and type(reponse) == "table" then statut.Text = tostring(reponse.message or "") if reponse.ok and reponse.session then afficherAccueil(reponse) end elseif ok then statut.Text = tostring(reponse) else statut.Text = "Envoi impossible : le serveur n'a pas repondu." end
 	end)
 end)
 
