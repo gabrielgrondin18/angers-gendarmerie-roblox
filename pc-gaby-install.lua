@@ -5,7 +5,7 @@
   nommee EcranPC et un clic vise au rayon. Si ton PC est un modele en
   plusieurs morceaux (ecran Windows), le clic ne trouvait rien.
 
-  VERSION v3 connexion seule : tu colles UNE ligne dans la barre de commande de
+  VERSION v4 accueil site : tu colles UNE ligne dans la barre de commande de
   Studio (voir pc-gaby-instructions.md). Elle installe tout, toute seule :
   le serveur cherche l'ecran du PC automatiquement (nom contenant ecran,
   screen, monitor, ordinateur, windows, pc..., ou piece avec SurfaceGui,
@@ -21,7 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local URL = "https://script.google.com/macros/s/AKfycbzSdUe7KZXECjpf-0UV9wJRDQ53L35wgNT13qpSSIKxX9CILwWpE51q1EE0eZkLQLWqIw/exec"
 local TEAM = "GA | Garagiste"
-local VERSION = "v3 connexion seule"
+local VERSION = "v4 accueil site"
 local function obtenir(classe, nom)
 	local o = ReplicatedStorage:FindFirstChild(nom)
 	if not o then o = Instance.new(classe); o.Name = nom; o.Parent = ReplicatedStorage end
@@ -115,7 +115,7 @@ local function suivreRedirection(reponse)
 end
 local function envoyer(joueur, donnees)
   if not HttpService.HttpEnabled then
-    return "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."
+    return {ok = false, message = "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."}
   end
   donnees.team = joueur.Team and joueur.Team.Name or ""
   donnees.joueurRoblox = joueur.Name
@@ -131,15 +131,15 @@ local function envoyer(joueur, donnees)
   end)
   if not okReq then
     if tostring(reponse):lower():find("not enabled", 1, true) then
-      return "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."
+      return {ok = false, message = "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."}
     end
-    return "[" .. VERSION .. "] Apps Script injoignable (POST refuse avant reponse). Verifie les requetes HTTP du jeu."
+    return {ok = false, message = "[" .. VERSION .. "] Apps Script injoignable (POST refuse avant reponse). Verifie les requetes HTTP du jeu."}
   end
   local codePost = reponse and reponse.StatusCode or 0
   local decode = lireJson(suivreRedirection(reponse))
   if decode then
     print("[PC Gaby] " .. VERSION .. " : reponse Apps Script recue (POST HTTP " .. tostring(codePost) .. ").")
-    return "[" .. VERSION .. "] " .. tostring(decode.message)
+    decode.message = "[" .. VERSION .. "] " .. tostring(decode.message) return decode
   end
   local codeGet = 0
   for essai = 1, 10 do
@@ -153,11 +153,11 @@ local function envoyer(joueur, donnees)
       local resultat = lireJson(repGet)
       if resultat and not resultat.enAttente then
         print("[PC Gaby] " .. VERSION .. " : resultat recupere par ticket (POST HTTP " .. tostring(codePost) .. ", GET HTTP " .. tostring(codeGet) .. ").")
-        return "[" .. VERSION .. "] " .. tostring(resultat.message)
+        resultat.message = "[" .. VERSION .. "] " .. tostring(resultat.message) return resultat
       end
     end
   end
-  return "[" .. VERSION .. "] Pas de resultat Apps Script (POST HTTP " .. tostring(codePost) .. ", GET ticket HTTP " .. tostring(codeGet) .. "). Reessaie dans un moment."
+  return {ok = false, message = "[" .. VERSION .. "] Pas de resultat Apps Script (POST HTTP " .. tostring(codePost) .. ", GET ticket HTTP " .. tostring(codeGet) .. "). Reessaie dans un moment."}
 end
 pont.OnServerInvoke = function(joueur, action, a, b)
 	if not dansLaTeam(joueur) then return "Acces refuse : reserve a la team GA | Garagiste." end
@@ -165,8 +165,10 @@ pont.OnServerInvoke = function(joueur, action, a, b)
 	if action == "connexion" then
 		local employe, code = tostring(a or ""):sub(1, 60), tostring(b or ""):sub(1, 60)
 		if employe == "" or code == "" then return "Ecris le nom de l'employe et le code d'acces." end
-		return envoyer(joueur, {action = "connexion", employe = employe, code = code})
-	end
+		return envoyer(joueur, {action = "connexion", employe = a, code = b})
+ elseif action == "ecran" then
+  return envoyer(joueur, {action = a, session = b})
+ end
 	return "Action inconnue."
 end
 print("[PC Gaby] Serveur " .. VERSION .. " pret, reserve GA | Garagiste. Clique l'ecran ou touche E pres du PC.")
@@ -176,7 +178,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local joueur = Players.LocalPlayer
 local TEAM = "GA | Garagiste"
-local VERSION = "v3 connexion seule"
+local VERSION = "v4 accueil site"
 local pont = ReplicatedStorage:WaitForChild("PontGabyAutoService", 30)
 local ouvrirEvent = ReplicatedStorage:WaitForChild("PcGabyOuvrir", 30)
 local function dansLaTeam() return joueur.Team ~= nil and joueur.Team.Name == TEAM end
@@ -272,6 +274,92 @@ joueur:GetPropertyChangedSignal("Team"):Connect(function()
 	if fond.Visible and not dansLaTeam() then fond.Visible = false end
 end)
 fermer.MouseButton1Click:Connect(function() fond.Visible = false end)
+-- ===== Accueil comme le site (apres connexion reussie) =====
+local sessionRoblox = nil
+local accueil = creer("Frame", fond, {Name = "Accueil", Position = UDim2.fromOffset(0, 70), Size = UDim2.fromOffset(520, 430), BackgroundColor3 = Color3.fromRGB(245, 246, 248), BorderSizePixel = 0, Visible = false, ZIndex = 5})
+local function etiquette(parent, txt, x, y, w, h, taille, gras)
+  local l = creer("TextLabel", parent, {Text = txt, Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), BackgroundTransparency = 1, TextColor3 = Color3.fromRGB(30, 35, 45), Font = gras and Enum.Font.GothamBold or Enum.Font.Gotham, TextSize = taille, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 6})
+  return l
+end
+etiquette(accueil, "Accueil", 20, 2, 300, 30, 22, true)
+local infoEmploye = etiquette(accueil, "", 20, 32, 480, 24, 14, false)
+local statutAccueil = etiquette(accueil, "", 20, 392, 480, 34, 13, false)
+local defile = creer("ScrollingFrame", accueil, {Position = UDim2.fromOffset(20, 248), Size = UDim2.fromOffset(480, 138), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, CanvasSize = UDim2.fromOffset(0, 0), ScrollBarThickness = 6, ZIndex = 6})
+creer("UICorner", defile, {CornerRadius = UDim.new(0, 8)})
+local texteEcran = etiquette(defile, "", 10, 6, 455, 120, 14, false)
+texteEcran.TextYAlignment = Enum.TextYAlignment.Top
+local function afficherTexteEcran(txt)
+  texteEcran.Text = txt
+  local hauteur = math.max(120, texteEcran.TextBounds.Y + 16)
+  texteEcran.Size = UDim2.fromOffset(455, hauteur)
+  defile.CanvasSize = UDim2.fromOffset(0, hauteur + 12)
+  defile.CanvasPosition = Vector2.new(0, 0)
+end
+local function rendre(valeur, niveau, lignes)
+  if #lignes > 220 then return end
+  local retrait = string.rep("  ", niveau)
+  if type(valeur) == "table" then
+    local estListe = #valeur > 0
+    if estListe then
+      for i, item in ipairs(valeur) do
+        if type(item) == "table" then table.insert(lignes, retrait .. "- " .. i .. ".") rendre(item, niveau + 1, lignes)
+        else table.insert(lignes, retrait .. "- " .. tostring(item)) end
+      end
+    else
+      local cles = {} for k in pairs(valeur) do table.insert(cles, tostring(k)) end table.sort(cles)
+      for _, k in ipairs(cles) do
+        local v = valeur[k]
+        if type(v) == "table" then table.insert(lignes, retrait .. k .. " :") rendre(v, niveau + 1, lignes)
+        else table.insert(lignes, retrait .. k .. " : " .. tostring(v)) end
+      end
+    end
+  else table.insert(lignes, retrait .. tostring(valeur)) end
+end
+local function afficherEcran(titre, action)
+  if not action then
+    statutAccueil.Text = titre .. " : ecran en cours de recreation dans Roblox, utilise le site pour cet ecran."
+    afficherTexteEcran(titre .. "
+
+Ecran en cours : ce formulaire complet arrive dans une prochaine version. Le reste du menu fonctionne deja.")
+    return
+  end
+  statutAccueil.Text = "Chargement : " .. titre .. "..."
+  task.spawn(function()
+    local ok, r = pcall(function() return pont:InvokeServer("ecran", action, sessionRoblox) end)
+    if not ok or type(r) ~= "table" then statutAccueil.Text = "Le serveur n'a pas repondu." return end
+    statutAccueil.Text = tostring(r.message or titre)
+    if r.sessionExpiree then accueil.Visible = false sessionRoblox = nil statut.Text = tostring(r.message) return end
+    if r.donnees ~= nil then local lignes = {titre, ""} rendre(r.donnees, 0, lignes) afficherTexteEcran(table.concat(lignes, "
+"))
+    else afficherTexteEcran(titre .. "
+
+" .. tostring(r.message or "")) end
+  end)
+end
+local rubriques = {{"Facturer", nil}, {"Clients", "clients"}, {"Location", "locations"}, {"Achat vehicule", "vehicules"}, {"Fiche client", nil}, {"Archives", "archives"}, {"Nouveau devis", "devis"}, {"Tableau de bord", "dashboard"}, {"Employes", nil}, {"Designations", nil}}
+for i, rubrique in ipairs(rubriques) do
+  local colonne = (i - 1) % 2 local ligne = math.floor((i - 1) / 2)
+  local b = creer("TextButton", accueil, {Text = rubrique[1], Position = UDim2.fromOffset(20 + colonne * 245, 62 + ligne * 37), Size = UDim2.fromOffset(235, 32), BackgroundColor3 = Color3.fromRGB(0, 110, 255), TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 15, ZIndex = 6})
+  creer("UICorner", b, {CornerRadius = UDim.new(0, 8)})
+  local titre, action = rubrique[1], rubrique[2]
+  b.MouseButton1Click:Connect(function() afficherEcran(titre, action) end)
+end
+local boutonDeco = creer("TextButton", accueil, {Text = "Se deconnecter", Position = UDim2.fromOffset(350, 4), Size = UDim2.fromOffset(150, 30), BackgroundColor3 = Color3.fromRGB(200, 40, 40), TextColor3 = Color3.new(1, 1, 1), Font = Enum.Font.GothamBold, TextSize = 14, ZIndex = 6})
+creer("UICorner", boutonDeco, {CornerRadius = UDim.new(0, 8)})
+boutonDeco.MouseButton1Click:Connect(function()
+  local s = sessionRoblox sessionRoblox = nil accueil.Visible = false
+  statut.Text = "Deconnecte. A bientot !"
+  if s and pont then task.spawn(function() pcall(function() return pont:InvokeServer("ecran", "deconnexion", s) end) end) end
+end)
+local function afficherAccueil(r)
+  sessionRoblox = r.session
+  infoEmploye.Text = tostring(r.nom or "") .. (r.poste and r.poste ~= "" and (" - " .. tostring(r.poste)) or "") .. (r.role and r.role ~= "" and (" (" .. tostring(r.role) .. ")") or "")
+  accueil.Visible = true
+  statutAccueil.Text = tostring(r.message or "Bienvenue !")
+  afficherTexteEcran("Bienvenue sur Gaby Auto Service.
+
+Choisis une rubrique ci-dessus, comme sur le site : Facturer, Clients, Location, Achat vehicule, Fiche client, Archives, Nouveau devis, Tableau de bord, Employes, Designations.")
+end
 boutonConnexion.MouseButton1Click:Connect(function()
 	if not dansLaTeam() then montrerRefus() return end
 	if champEmploye.Text == "" or vraiCode == "" then statut.Text = "Ecris le nom de l'employe et le code d'acces." return end
@@ -280,7 +368,7 @@ boutonConnexion.MouseButton1Click:Connect(function()
 	local code = vraiCode; vraiCode = ""; masquage = true; champCode.Text = ""; masquage = false
 	task.spawn(function()
 		local ok, r = pcall(function() return pont:InvokeServer("connexion", champEmploye.Text, code) end)
-		statut.Text = (ok and tostring(r)) or "Envoi impossible : verifie les requetes HTTP."
+		if ok and type(r) == "table" then statut.Text = tostring(r.message or "") if r.ok and r.session then afficherAccueil(r) end elseif ok then statut.Text = tostring(r) else statut.Text = "Envoi impossible : le serveur n'a pas repondu." end
 	end)
 end)
 print("[PC Gaby] Fenetre prete. Clique l'ecran du PC ou touche E pres du PC (team GA | Garagiste).")
@@ -297,7 +385,7 @@ local Teams = game:GetService("Teams")
 -- le code contient un marqueur Gaby evident, et on annonce chaque retrait.
 local nbEnleves = 0
 local function enlever(objet, raison)
-  print("[PC Gaby] v3 : enleve " .. objet:GetFullName() .. " (" .. objet.ClassName .. ", " .. raison .. ")")
+  print("[PC Gaby] v4 : enleve " .. objet:GetFullName() .. " (" .. objet.ClassName .. ", " .. raison .. ")")
   objet:Destroy()
   nbEnleves = nbEnleves + 1
 end
@@ -328,7 +416,7 @@ for _, nom in ipairs({"PcGabyOuvrir", "PontGabyAutoService"}) do
   local vieux = ReplicatedStorage:FindFirstChild(nom)
   if vieux then enlever(vieux, "ancien pont, recree proprement") end
 end
-if nbEnleves == 0 then print("[PC Gaby] v3 : aucun ancien script Gaby trouve.") end
+if nbEnleves == 0 then print("[PC Gaby] v4 : aucun ancien script Gaby trouve.") end
 local serveur = Instance.new("Script")
 serveur.Name = "PcGabyServeur"
 serveur.Source = SOURCE_SERVEUR
@@ -366,8 +454,8 @@ for _, o in ipairs(game:GetService("Workspace"):GetDescendants()) do
 		if ok then trouvees += 1 end
 	end
 end
-print("[PC Gaby] INSTALLE v3 connexion seule ! Pieces de PC trouvees : " .. trouvees .. " - anciens scripts/fenetres enleves : " .. nbEnleves .. " (detail ci-dessus). Fenetre 520x520 sans champ demande, mention 'v3 connexion seule' en bas.")
-print("[PC Gaby] Requetes HTTP du jeu : " .. (game:GetService("HttpService").HttpEnabled and "activees." or "DESACTIVEES : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."))
+print("[PC Gaby] INSTALLE v4 accueil site ! Pieces de PC trouvees : " .. trouvees .. " - anciens scripts/fenetres enleves : " .. nbEnleves .. " (detail ci-dessus). Fenetre 520x520 sans champ demande, mention 'v4 accueil site' en bas.")
+print("[PC Gaby] Requetes HTTP du jeu : " .. (game:GetService("HttpService").HttpEnabled and "activees." or "DESACTIVEES : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."}))
 print("[PC Gaby] Maintenant : publie le jeu (Fichier > Publier), joue en team GA | Garagiste, clique l'ecran OU touche E pres du PC.")
 if trouvees == 0 then
 	warn("[PC Gaby] Aucune piece de PC reconnue : renomme le modele de ton PC en PC, puis relance la meme ligne.")
