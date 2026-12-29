@@ -5,7 +5,7 @@
   nommee EcranPC et un clic vise au rayon. Si ton PC est un modele en
   plusieurs morceaux (ecran Windows), le clic ne trouvait rien.
 
-  VERSION v2 connexion seule : tu colles UNE ligne dans la barre de commande de
+  VERSION v3 connexion seule : tu colles UNE ligne dans la barre de commande de
   Studio (voir pc-gaby-instructions.md). Elle installe tout, toute seule :
   le serveur cherche l'ecran du PC automatiquement (nom contenant ecran,
   screen, monitor, ordinateur, windows, pc..., ou piece avec SurfaceGui,
@@ -21,7 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local URL = "https://script.google.com/macros/s/AKfycbzSdUe7KZXECjpf-0UV9wJRDQ53L35wgNT13qpSSIKxX9CILwWpE51q1EE0eZkLQLWqIw/exec"
 local TEAM = "GA | Garagiste"
-local VERSION = "v2 connexion seule"
+local VERSION = "v3 connexion seule"
 local function obtenir(classe, nom)
 	local o = ReplicatedStorage:FindFirstChild(nom)
 	if not o then o = Instance.new(classe); o.Name = nom; o.Parent = ReplicatedStorage end
@@ -95,11 +95,36 @@ local function lireSite()
 	end
 	return "[" .. VERSION .. "] Apps Script a repondu. Le formulaire ci-dessus reste utilisable."
 end
+local function lireJson(reponse)
+  if not reponse or not reponse.Body or reponse.Body == "" then return nil end
+  local ok, decode = pcall(function() return HttpService:JSONDecode(reponse.Body) end)
+  if ok and type(decode) == "table" and decode.message ~= nil then return decode end
+  return nil
+end
+local function suivreRedirection(reponse)
+  local suivi = 0
+  while reponse and (reponse.StatusCode == 301 or reponse.StatusCode == 302 or reponse.StatusCode == 303) and suivi < 3 do
+    local lieu = reponse.Headers and (reponse.Headers.Location or reponse.Headers.location)
+    if not lieu then break end
+    suivi = suivi + 1
+    local ok, rep = pcall(function() return HttpService:RequestAsync({Url = lieu, Method = "GET"}) end)
+    if not ok then return reponse end
+    reponse = rep
+  end
+  return reponse
+end
 local function envoyer(joueur, donnees)
   if not HttpService.HttpEnabled then
     return "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."
   end
   donnees.team = joueur.Team and joueur.Team.Name or ""
+  donnees.joueurRoblox = joueur.Name
+  -- Ticket aleatoire : Apps Script garde le resultat sous ce ticket, car Roblox
+  -- ne recupere pas le JSON apres la redirection 302 de Google (405 constate,
+  -- alors que doPost s'execute bien). Le code d'acces reste dans le corps du
+  -- POST, jamais dans une URL, un message ou un log ; seul le ticket va en GET.
+  local ticket = HttpService:GenerateGUID(false)
+  donnees.ticket = ticket
   local corps = HttpService:JSONEncode(donnees)
   local okReq, reponse = pcall(function()
     return HttpService:RequestAsync({Url = URL, Method = "POST", Headers = {["Content-Type"] = "application/json"}, Body = corps})
@@ -108,28 +133,31 @@ local function envoyer(joueur, donnees)
     if tostring(reponse):lower():find("not enabled", 1, true) then
       return "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."
     end
-    return "[" .. VERSION .. "] Apps Script injoignable (requete refusee avant reponse). Verifie les requetes HTTP du jeu."
+    return "[" .. VERSION .. "] Apps Script injoignable (POST refuse avant reponse). Verifie les requetes HTTP du jeu."
   end
-  -- Google repond souvent par une redirection 302 vers script.googleusercontent.com :
-  -- on la suit nous-memes en GET. Le code d'acces reste dans le corps du POST, jamais dans une URL ni un log.
-  local suivi = 0
-  while reponse and (reponse.StatusCode == 301 or reponse.StatusCode == 302 or reponse.StatusCode == 303 or reponse.StatusCode == 307 or reponse.StatusCode == 308) and suivi < 3 do
-    local lieu = reponse.Headers and (reponse.Headers.Location or reponse.Headers.location)
-    if not lieu then break end
-    suivi = suivi + 1
-    local ok2, rep2 = pcall(function() return HttpService:RequestAsync({Url = lieu, Method = "GET"}) end)
-    if not ok2 then return "[" .. VERSION .. "] Apps Script injoignable apres la redirection Google." end
-    reponse = rep2
+  local codePost = reponse and reponse.StatusCode or 0
+  local decode = lireJson(suivreRedirection(reponse))
+  if decode then
+    print("[PC Gaby] " .. VERSION .. " : reponse Apps Script recue (POST HTTP " .. tostring(codePost) .. ").")
+    return "[" .. VERSION .. "] " .. tostring(decode.message)
   end
-  if not reponse or not reponse.Body or reponse.Body == "" then
-    return "[" .. VERSION .. "] Reponse vide d'Apps Script (HTTP " .. tostring(reponse and reponse.StatusCode) .. ")."
+  local codeGet = 0
+  for essai = 1, 10 do
+    task.wait(0.7)
+    local okGet, repGet = pcall(function()
+      return HttpService:RequestAsync({Url = URL .. "?action=resultatRoblox&ticket=" .. ticket, Method = "GET"})
+    end)
+    if okGet then
+      repGet = suivreRedirection(repGet)
+      codeGet = repGet and repGet.StatusCode or 0
+      local resultat = lireJson(repGet)
+      if resultat and not resultat.enAttente then
+        print("[PC Gaby] " .. VERSION .. " : resultat recupere par ticket (POST HTTP " .. tostring(codePost) .. ", GET HTTP " .. tostring(codeGet) .. ").")
+        return "[" .. VERSION .. "] " .. tostring(resultat.message)
+      end
+    end
   end
-  local okJson, decode = pcall(function() return HttpService:JSONDecode(reponse.Body) end)
-  if not okJson or type(decode) ~= "table" then
-    return "[" .. VERSION .. "] Apps Script a repondu (HTTP " .. tostring(reponse.StatusCode) .. ") mais pas en JSON : doPost absent ou deploiement pas a jour cote Apps Script."
-  end
-  print("[PC Gaby] " .. VERSION .. " : reponse Apps Script recue (HTTP " .. tostring(reponse.StatusCode) .. ").")
-  return "[" .. VERSION .. "] " .. tostring(decode.message or (decode.ok and "Connexion reussie." or "Refuse par Apps Script."))
+  return "[" .. VERSION .. "] Pas de resultat Apps Script (POST HTTP " .. tostring(codePost) .. ", GET ticket HTTP " .. tostring(codeGet) .. "). Reessaie dans un moment."
 end
 pont.OnServerInvoke = function(joueur, action, a, b)
 	if not dansLaTeam(joueur) then return "Acces refuse : reserve a la team GA | Garagiste." end
@@ -148,7 +176,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local joueur = Players.LocalPlayer
 local TEAM = "GA | Garagiste"
-local VERSION = "v2 connexion seule"
+local VERSION = "v3 connexion seule"
 local pont = ReplicatedStorage:WaitForChild("PontGabyAutoService", 30)
 local ouvrirEvent = ReplicatedStorage:WaitForChild("PcGabyOuvrir", 30)
 local function dansLaTeam() return joueur.Team ~= nil and joueur.Team.Name == TEAM end
@@ -269,7 +297,7 @@ local Teams = game:GetService("Teams")
 -- le code contient un marqueur Gaby evident, et on annonce chaque retrait.
 local nbEnleves = 0
 local function enlever(objet, raison)
-  print("[PC Gaby] v2 : enleve " .. objet:GetFullName() .. " (" .. objet.ClassName .. ", " .. raison .. ")")
+  print("[PC Gaby] v3 : enleve " .. objet:GetFullName() .. " (" .. objet.ClassName .. ", " .. raison .. ")")
   objet:Destroy()
   nbEnleves = nbEnleves + 1
 end
@@ -300,7 +328,7 @@ for _, nom in ipairs({"PcGabyOuvrir", "PontGabyAutoService"}) do
   local vieux = ReplicatedStorage:FindFirstChild(nom)
   if vieux then enlever(vieux, "ancien pont, recree proprement") end
 end
-if nbEnleves == 0 then print("[PC Gaby] v2 : aucun ancien script Gaby trouve.") end
+if nbEnleves == 0 then print("[PC Gaby] v3 : aucun ancien script Gaby trouve.") end
 local serveur = Instance.new("Script")
 serveur.Name = "PcGabyServeur"
 serveur.Source = SOURCE_SERVEUR
@@ -338,7 +366,7 @@ for _, o in ipairs(game:GetService("Workspace"):GetDescendants()) do
 		if ok then trouvees += 1 end
 	end
 end
-print("[PC Gaby] INSTALLE v2 connexion seule ! Pieces de PC trouvees : " .. trouvees .. " - anciens scripts/fenetres enleves : " .. nbEnleves .. " (detail ci-dessus). Fenetre 520x520 sans champ demande, mention 'v2 connexion seule' en bas.")
+print("[PC Gaby] INSTALLE v3 connexion seule ! Pieces de PC trouvees : " .. trouvees .. " - anciens scripts/fenetres enleves : " .. nbEnleves .. " (detail ci-dessus). Fenetre 520x520 sans champ demande, mention 'v3 connexion seule' en bas.")
 print("[PC Gaby] Requetes HTTP du jeu : " .. (game:GetService("HttpService").HttpEnabled and "activees." or "DESACTIVEES : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."))
 print("[PC Gaby] Maintenant : publie le jeu (Fichier > Publier), joue en team GA | Garagiste, clique l'ecran OU touche E pres du PC.")
 if trouvees == 0 then
