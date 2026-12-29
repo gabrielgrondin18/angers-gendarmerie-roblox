@@ -1,0 +1,298 @@
+--[[
+  PC GABY AUTO SERVICE - INSTALLATEUR AUTOMATIQUE (correction ecran)
+  ===================================================================
+  POURQUOI L'ECRAN NE MARCHAIT PAS : l'ancienne version exigeait une piece
+  nommee EcranPC et un clic vise au rayon. Si ton PC est un modele en
+  plusieurs morceaux (ecran Windows), le clic ne trouvait rien.
+
+  NOUVELLE VERSION : tu colles UNE ligne dans la barre de commande de
+  Studio (voir pc-gaby-instructions.md). Elle installe tout, toute seule :
+  le serveur cherche l'ecran du PC automatiquement (nom contenant ecran,
+  screen, monitor, ordinateur, windows, pc..., ou piece avec SurfaceGui,
+  ou toutes les pieces d'un modele PC), pose un vrai ClickDetector dessus
+  + une touche E (ProximityPrompt) en secours, et cree la fenetre.
+  Reserve a la team GA | Garagiste, controle aussi cote serveur.
+  Aucun nom de piece a renommer.
+]]
+
+local SOURCE_SERVEUR = [==[
+local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local URL = "https://script.google.com/macros/s/AKfycbzSdUe7KZXECjpf-0UV9wJRDQ53L35wgNT13qpSSIKxX9CILwWpE51q1EE0eZkLQLWqIw/exec"
+local TEAM = "GA | Garagiste"
+local function obtenir(classe, nom)
+	local o = ReplicatedStorage:FindFirstChild(nom)
+	if not o then o = Instance.new(classe); o.Name = nom; o.Parent = ReplicatedStorage end
+	return o
+end
+local ouvrirEvent = obtenir("RemoteEvent", "PcGabyOuvrir")
+local pont = obtenir("RemoteFunction", "PontGabyAutoService")
+local function dansLaTeam(j) return j.Team ~= nil and j.Team.Name == TEAM end
+local function ouvrirOuRefus(joueur)
+	ouvrirEvent:FireClient(joueur, dansLaTeam(joueur) and "ouvrir" or "refus")
+end
+local MOTS = {"ecran","screen","monitor","moniteur","ordinateur","windows","display","computer"}
+local function nomPc(nom)
+	local n = string.lower(nom)
+	for _, m in ipairs(MOTS) do if n:find(m, 1, true) then return true end end
+	return n == "pc" or n:find(" pc", 1, true) ~= nil or n:find("pc ", 1, true) ~= nil
+		or n:find("_pc", 1, true) ~= nil or n:find("pc_", 1, true) ~= nil or n:find("pc-", 1, true) ~= nil
+end
+local function estCandidate(piece)
+	if nomPc(piece.Name) then return true end
+	if piece:FindFirstChildOfClass("SurfaceGui") then return true end
+	local a = piece.Parent
+	while a and a ~= Workspace do
+		if a:IsA("Model") and nomPc(a.Name) then return true end
+		a = a.Parent
+	end
+	return false
+end
+local deja = {}
+local function installerSur(piece, avecToucheE)
+	if deja[piece] then return end
+	deja[piece] = true
+	local clic = piece:FindFirstChild("PcGabyClic") or Instance.new("ClickDetector")
+	clic.Name = "PcGabyClic"; clic.MaxActivationDistance = 32; clic.Parent = piece
+	clic.MouseClick:Connect(ouvrirOuRefus)
+	if avecToucheE and not piece:FindFirstChild("PcGabyToucheE") then
+		local touche = Instance.new("ProximityPrompt")
+		touche.Name = "PcGabyToucheE"
+		touche.ActionText = "Ouvrir Gaby Auto Service"
+		touche.ObjectText = "PC - GA | Garagiste"
+		touche.KeyboardKeyCode = Enum.KeyCode.E
+		touche.HoldDuration = 0; touche.MaxActivationDistance = 14
+		touche.RequiresLineOfSight = false; touche.Parent = piece
+		touche.Triggered:Connect(ouvrirOuRefus)
+	end
+end
+local function chercherEcrans()
+	local candidats = {}
+	for _, o in ipairs(Workspace:GetDescendants()) do
+		if o:IsA("BasePart") and estCandidate(o) then table.insert(candidats, o) end
+	end
+	if #candidats == 0 then
+		warn("[PC Gaby] Aucun ecran de PC trouve pour l'instant. Je re-chercherai tout seul. Si ton PC a un nom bizarre, renomme son modele en PC.")
+		return 0
+	end
+	local plusGrosse = candidats[1]
+	for _, p in ipairs(candidats) do
+		if p.Size.X * p.Size.Y * p.Size.Z > plusGrosse.Size.X * plusGrosse.Size.Y * plusGrosse.Size.Z then plusGrosse = p end
+	end
+	for _, p in ipairs(candidats) do installerSur(p, p == plusGrosse) end
+	print("[PC Gaby] Ecran(s) trouve(s) : " .. #candidats .. " piece(s) cliquable(s), touche E sur " .. plusGrosse:GetFullName())
+	return #candidats
+end
+task.spawn(function() while chercherEcrans() == 0 do task.wait(5) end end)
+Workspace.DescendantAdded:Connect(function() task.defer(chercherEcrans) end)
+local function lireSite()
+	local ok, html = pcall(function() return HttpService:GetAsync(URL) end)
+	if not ok then return "Impossible de lire ton site Apps Script. Active les requetes HTTP : Accueil > Parametres du jeu > Securite." end
+	if string.lower(html):find("gaby auto service", 1, true) then
+		return "Ton site repond : GABY AUTO SERVICE - Connexion (Employe + Code d'acces). Formulaire utilisable ci-dessus."
+	end
+	return "Ton site Apps Script repond. Le formulaire ci-dessus reste utilisable."
+end
+local function envoyer(joueur, donnees)
+	donnees.joueurRoblox = joueur.Name
+	donnees.team = joueur.Team and joueur.Team.Name or ""
+	local ok, reponse = pcall(function()
+		return HttpService:PostAsync(URL, HttpService:JSONEncode(donnees), Enum.HttpContentType.ApplicationJson)
+	end)
+	if not ok then return "Envoi impossible. Verifie les requetes HTTP du jeu et ton lien /exec." end
+	local okJson, r = pcall(function() return HttpService:JSONDecode(reponse) end)
+	if okJson and type(r) == "table" then return tostring(r.message or (r.ok and "C'est fait !" or "Apps Script a refuse.")) end
+	return "Recu par ton site, mais il manque le doPost cote Apps Script (voir pc-gaby-instructions.md), puis re-publie-le."
+end
+pont.OnServerInvoke = function(joueur, action, a, b)
+	if not dansLaTeam(joueur) then return "Acces refuse : reserve a la team GA | Garagiste." end
+	if action == "lireSite" then return lireSite() end
+	if action == "connexion" then
+		local employe, code = tostring(a or ""):sub(1, 60), tostring(b or ""):sub(1, 60)
+		if employe == "" or code == "" then return "Ecris le nom de l'employe et le code d'acces." end
+		return envoyer(joueur, {action = "connexion", employe = employe, code = code})
+	end
+	if action == "demande" then
+		local texte = tostring(a or ""):sub(1, 500)
+		if texte == "" then return "Ecris ta demande avant de l'envoyer." end
+		return envoyer(joueur, {action = "demande", texte = texte})
+	end
+	return "Action inconnue."
+end
+print("[PC Gaby] Serveur pret, reserve GA | Garagiste. Clique l'ecran ou touche E pres du PC.")
+]==]
+local SOURCE_CLIENT = [==[
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local joueur = Players.LocalPlayer
+local TEAM = "GA | Garagiste"
+local pont = ReplicatedStorage:WaitForChild("PontGabyAutoService", 30)
+local ouvrirEvent = ReplicatedStorage:WaitForChild("PcGabyOuvrir", 30)
+local function dansLaTeam() return joueur.Team ~= nil and joueur.Team.Name == TEAM end
+local function creer(classe, parent, proprietes)
+	local o = Instance.new(classe)
+	for k, v in pairs(proprietes or {}) do o[k] = v end
+	o.Parent = parent
+	return o
+end
+local ancien = joueur:WaitForChild("PlayerGui"):FindFirstChild("PcGabyAutoService")
+if ancien then ancien:Destroy() end
+local gui = creer("ScreenGui", joueur.PlayerGui, {Name = "PcGabyAutoService", ResetOnSpawn = false, DisplayOrder = 10})
+local refus = creer("TextLabel", gui, {Name = "Refus", Visible = false, AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(460, 110),
+	BackgroundColor3 = Color3.fromRGB(35, 35, 40), TextColor3 = Color3.new(1, 1, 1),
+	Font = Enum.Font.GothamBold, TextSize = 19, TextWrapped = true,
+	Text = "Acces refuse : ce PC est reserve a la team GA | Garagiste."})
+creer("UICorner", refus, {CornerRadius = UDim.new(0, 14)})
+local fond = creer("Frame", gui, {Name = "Fenetre", Visible = false, AnchorPoint = Vector2.new(0.5, 0.5),
+	Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(520, 720),
+	BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0})
+creer("UICorner", fond, {CornerRadius = UDim.new(0, 16)})
+local function texte(txt, pos, taille, couleur, gras)
+	return creer("TextLabel", fond, {Text = txt, Position = pos, Size = taille, BackgroundTransparency = 1,
+		TextColor3 = couleur or Color3.fromRGB(20, 20, 20),
+		Font = gras and Enum.Font.GothamBold or Enum.Font.Gotham, TextSize = 18, TextWrapped = true})
+end
+texte("GABY AUTO SERVICE", UDim2.fromOffset(20, 24), UDim2.fromOffset(480, 40), Color3.fromRGB(200, 30, 40), true).TextSize = 30
+texte("Connexion - GA | Garagiste", UDim2.fromOffset(20, 72), UDim2.fromOffset(480, 32), nil, true).TextSize = 22
+local fermer = creer("TextButton", fond, {Text = "X", Position = UDim2.fromOffset(468, 10), Size = UDim2.fromOffset(42, 42),
+	BackgroundColor3 = Color3.fromRGB(230, 230, 230), Font = Enum.Font.GothamBold, TextSize = 20})
+creer("UICorner", fermer, {CornerRadius = UDim.new(0, 10)})
+local function champ(y, etiquette, exemple)
+	texte(etiquette, UDim2.fromOffset(30, y), UDim2.fromOffset(460, 24), nil, true).TextXAlignment = Enum.TextXAlignment.Left
+	local boite = creer("TextBox", fond, {Text = "", PlaceholderText = exemple, ClearTextOnFocus = false,
+		Position = UDim2.fromOffset(30, y + 28), Size = UDim2.fromOffset(460, 46),
+		BackgroundColor3 = Color3.new(1, 1, 1), Font = Enum.Font.Gotham, TextSize = 18,
+		TextXAlignment = Enum.TextXAlignment.Left})
+	creer("UICorner", boite, {CornerRadius = UDim.new(0, 8)})
+	creer("UIStroke", boite, {Color = Color3.fromRGB(190, 190, 190), Thickness = 1})
+	return boite
+end
+local champEmploye = champ(130, "Employe", "Nom employe")
+local champCode = champ(235, "Code d'acces", "Code d'acces")
+local vraiCode, masquage = "", false
+champCode:GetPropertyChangedSignal("Text"):Connect(function()
+	if masquage then return end
+	local affiche = champCode.Text
+	if #affiche > #vraiCode then vraiCode ..= affiche:sub(#vraiCode + 1) else vraiCode = vraiCode:sub(1, #affiche) end
+	masquage = true; champCode.Text = string.rep("*", #vraiCode); masquage = false
+end)
+local champDemande = champ(425, "Demande a envoyer a Apps Script", "Ecris ta demande...")
+local function bouton(txt, y, couleur, largeur)
+	local b = creer("TextButton", fond, {Text = txt, Position = UDim2.fromOffset((520 - largeur) / 2, y),
+		Size = UDim2.fromOffset(largeur, 50), BackgroundColor3 = couleur, TextColor3 = Color3.new(1, 1, 1),
+		Font = Enum.Font.GothamBold, TextSize = 17})
+	creer("UICorner", b, {CornerRadius = UDim.new(0, 10)})
+	return b
+end
+local boutonConnexion = bouton("SE CONNECTER", 350, Color3.fromRGB(0, 110, 255), 220)
+local boutonEnvoyer = bouton("ENVOYER LA DEMANDE", 540, Color3.fromRGB(200, 30, 40), 260)
+local statut = texte("", UDim2.fromOffset(25, 615), UDim2.fromOffset(470, 95), Color3.fromRGB(80, 80, 80))
+statut.TextSize = 15
+local function montrerRefus()
+	fond.Visible = false; refus.Visible = true
+	task.delay(3, function() refus.Visible = false end)
+end
+local function ouvrir()
+	if not dansLaTeam() then montrerRefus() return end
+	refus.Visible = false; fond.Visible = true
+	statut.Text = "Lecture de ton site Apps Script..."
+	if not pont then statut.Text = "Serveur introuvable : relance la ligne d'installation." return end
+	task.spawn(function()
+		local ok, r = pcall(function() return pont:InvokeServer("lireSite") end)
+		statut.Text = (ok and tostring(r)) or "Le serveur n'a pas repondu. Active les requetes HTTP."
+	end)
+end
+if ouvrirEvent then
+	ouvrirEvent.OnClientEvent:Connect(function(quoi)
+		if quoi == "ouvrir" then ouvrir() else montrerRefus() end
+	end)
+end
+joueur:GetPropertyChangedSignal("Team"):Connect(function()
+	if fond.Visible and not dansLaTeam() then fond.Visible = false end
+end)
+fermer.MouseButton1Click:Connect(function() fond.Visible = false end)
+boutonConnexion.MouseButton1Click:Connect(function()
+	if not dansLaTeam() then montrerRefus() return end
+	if champEmploye.Text == "" or vraiCode == "" then statut.Text = "Ecris le nom de l'employe et le code d'acces." return end
+	if not pont then statut.Text = "Serveur introuvable : relance la ligne d'installation." return end
+	statut.Text = "Envoi a Apps Script..."
+	local code = vraiCode; vraiCode = ""; masquage = true; champCode.Text = ""; masquage = false
+	task.spawn(function()
+		local ok, r = pcall(function() return pont:InvokeServer("connexion", champEmploye.Text, code) end)
+		statut.Text = (ok and tostring(r)) or "Envoi impossible : verifie les requetes HTTP."
+	end)
+end)
+boutonEnvoyer.MouseButton1Click:Connect(function()
+	if not dansLaTeam() then montrerRefus() return end
+	if champDemande.Text == "" then statut.Text = "Ecris ta demande avant de l'envoyer." return end
+	if not pont then statut.Text = "Serveur introuvable : relance la ligne d'installation." return end
+	statut.Text = "Envoi de la demande a Apps Script..."
+	local t = champDemande.Text
+	task.spawn(function()
+		local ok, r = pcall(function() return pont:InvokeServer("demande", t) end)
+		statut.Text = (ok and tostring(r)) or "Envoi impossible : verifie les requetes HTTP."
+		if ok then champDemande.Text = "" end
+	end)
+end)
+print("[PC Gaby] Fenetre prete. Clique l'ecran du PC ou touche E pres du PC (team GA | Garagiste).")
+]==]
+
+-- ===== Installation automatique (barre de commande Studio) =====
+local ServerScriptService = game:GetService("ServerScriptService")
+local StarterPlayer = game:GetService("StarterPlayer")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Teams = game:GetService("Teams")
+local function enlever(parent, nom)
+	local o = parent:FindFirstChild(nom)
+	if o then o:Destroy() end
+end
+-- On remplace l'ancienne version qui ne marchait pas
+local scriptsJoueur = StarterPlayer:WaitForChild("StarterPlayerScripts")
+enlever(ServerScriptService, "PcGabyServeur")
+enlever(scriptsJoueur, "PcGabyClient")
+enlever(ReplicatedStorage, "PontGabyAutoService")
+enlever(ReplicatedStorage, "PcGabyOuvrir")
+local serveur = Instance.new("Script")
+serveur.Name = "PcGabyServeur"
+serveur.Source = SOURCE_SERVEUR
+serveur.Parent = ServerScriptService
+local client = Instance.new("LocalScript")
+client.Name = "PcGabyClient"
+client.Source = SOURCE_CLIENT
+client.Parent = scriptsJoueur
+if not Teams:FindFirstChild("GA | Garagiste") then
+	local team = Instance.new("Team")
+	team.Name = "GA | Garagiste"
+	team.TeamColor = BrickColor.new("Bright red")
+	team.AutoAssignable = false
+	team.Parent = Teams
+	print("[PC Gaby] Team GA | Garagiste creee : mets les garagistes dedans.")
+end
+pcall(function() game:GetService("HttpService").HttpEnabled = true end)
+-- Diagnostic immediat : combien de pieces de PC trouvees dans la map ?
+local mots = {"ecran","screen","monitor","moniteur","ordinateur","windows","display","computer"}
+local trouvees = 0
+for _, o in ipairs(game:GetService("Workspace"):GetDescendants()) do
+	if o:IsA("BasePart") then
+		local n = string.lower(o.Name)
+		local ok = o:FindFirstChildOfClass("SurfaceGui") ~= nil or n == "pc"
+		for _, m in ipairs(mots) do if n:find(m, 1, true) then ok = true end end
+		local a = o.Parent
+		while a and not ok do
+			if a:IsA("Model") then
+				local an = string.lower(a.Name)
+				if an == "pc" then ok = true end
+				for _, m in ipairs(mots) do if an:find(m, 1, true) then ok = true end end
+			end
+			a = a.Parent
+		end
+		if ok then trouvees += 1 end
+	end
+end
+print("[PC Gaby] INSTALLE ! Pieces de PC trouvees : " .. trouvees)
+print("[PC Gaby] Maintenant : publie le jeu (Fichier > Publier), joue en team GA | Garagiste, clique l'ecran OU touche E pres du PC.")
+if trouvees == 0 then
+	warn("[PC Gaby] Aucune piece de PC reconnue : renomme le modele de ton PC en PC, puis relance la meme ligne.")
+end
