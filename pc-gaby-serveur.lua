@@ -17,7 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local URL_APPS_SCRIPT = "https://script.google.com/macros/s/AKfycbzSdUe7KZXECjpf-0UV9wJRDQ53L35wgNT13qpSSIKxX9CILwWpE51q1EE0eZkLQLWqIw/exec"
 local TEAM_AUTORISEE = "GA | Garagiste"
-local VERSION = "v3 connexion seule"
+local VERSION = "v4 accueil site"
 
 local pont = ReplicatedStorage:FindFirstChild("PontGabyAutoService")
 if not pont then
@@ -67,7 +67,7 @@ local function suivreRedirection(reponse)
 end
 local function envoyer(joueur, donnees)
   if not HttpService.HttpEnabled then
-    return "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."
+    return {ok = false, message = "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."}
   end
   donnees.team = joueur.Team and joueur.Team.Name or ""
   donnees.joueurRoblox = joueur.Name
@@ -83,15 +83,15 @@ local function envoyer(joueur, donnees)
   end)
   if not okReq then
     if tostring(reponse):lower():find("not enabled", 1, true) then
-      return "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."
+      return {ok = false, message = "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."}
     end
-    return "[" .. VERSION .. "] Apps Script injoignable (POST refuse avant reponse). Verifie les requetes HTTP du jeu."
+    return {ok = false, message = "[" .. VERSION .. "] Apps Script injoignable (POST refuse avant reponse). Verifie les requetes HTTP du jeu."}
   end
   local codePost = reponse and reponse.StatusCode or 0
   local decode = lireJson(suivreRedirection(reponse))
   if decode then
     print("[PC Gaby] " .. VERSION .. " : reponse Apps Script recue (POST HTTP " .. tostring(codePost) .. ").")
-    return "[" .. VERSION .. "] " .. tostring(decode.message)
+    decode.message = "[" .. VERSION .. "] " .. tostring(decode.message) return decode
   end
   local codeGet = 0
   for essai = 1, 10 do
@@ -105,11 +105,11 @@ local function envoyer(joueur, donnees)
       local resultat = lireJson(repGet)
       if resultat and not resultat.enAttente then
         print("[PC Gaby] " .. VERSION .. " : resultat recupere par ticket (POST HTTP " .. tostring(codePost) .. ", GET HTTP " .. tostring(codeGet) .. ").")
-        return "[" .. VERSION .. "] " .. tostring(resultat.message)
+        resultat.message = "[" .. VERSION .. "] " .. tostring(resultat.message) return resultat
       end
     end
   end
-  return "[" .. VERSION .. "] Pas de resultat Apps Script (POST HTTP " .. tostring(codePost) .. ", GET ticket HTTP " .. tostring(codeGet) .. "). Reessaie dans un moment."
+  return {ok = false, message = "[" .. VERSION .. "] Pas de resultat Apps Script (POST HTTP " .. tostring(codePost) .. ", GET ticket HTTP " .. tostring(codeGet) .. "). Reessaie dans un moment."}
 end
 
 pont.OnServerInvoke = function(joueur, action, a, b)
