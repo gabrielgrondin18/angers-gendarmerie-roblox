@@ -5,7 +5,7 @@
   nommee EcranPC et un clic vise au rayon. Si ton PC est un modele en
   plusieurs morceaux (ecran Windows), le clic ne trouvait rien.
 
-  NOUVELLE VERSION : tu colles UNE ligne dans la barre de commande de
+  VERSION v2 connexion seule : tu colles UNE ligne dans la barre de commande de
   Studio (voir pc-gaby-instructions.md). Elle installe tout, toute seule :
   le serveur cherche l'ecran du PC automatiquement (nom contenant ecran,
   screen, monitor, ordinateur, windows, pc..., ou piece avec SurfaceGui,
@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local URL = "https://script.google.com/macros/s/AKfycbzSdUe7KZXECjpf-0UV9wJRDQ53L35wgNT13qpSSIKxX9CILwWpE51q1EE0eZkLQLWqIw/exec"
 local TEAM = "GA | Garagiste"
+local VERSION = "v2 connexion seule"
 local function obtenir(classe, nom)
 	local o = ReplicatedStorage:FindFirstChild(nom)
 	if not o then o = Instance.new(classe); o.Name = nom; o.Parent = ReplicatedStorage end
@@ -88,22 +89,47 @@ task.spawn(function() while chercherEcrans() == 0 do task.wait(5) end end)
 Workspace.DescendantAdded:Connect(function() task.defer(chercherEcrans) end)
 local function lireSite()
 	local ok, html = pcall(function() return HttpService:GetAsync(URL) end)
-	if not ok then return "Impossible de lire ton site Apps Script. Active les requetes HTTP : Accueil > Parametres du jeu > Securite." end
+	if not ok then return "[" .. VERSION .. "] Site injoignable : HTTP desactive ou Apps Script injoignable." end
 	if string.lower(html):find("gaby auto service", 1, true) then
-		return "Ton site repond : GABY AUTO SERVICE - Connexion (Employe + Code d'acces). Formulaire utilisable ci-dessus."
+		return "[" .. VERSION .. "] Apps Script a repondu : GABY AUTO SERVICE - Connexion. Formulaire utilisable ci-dessus."
 	end
-	return "Ton site Apps Script repond. Le formulaire ci-dessus reste utilisable."
+	return "[" .. VERSION .. "] Apps Script a repondu. Le formulaire ci-dessus reste utilisable."
 end
 local function envoyer(joueur, donnees)
-	donnees.joueurRoblox = joueur.Name
-	donnees.team = joueur.Team and joueur.Team.Name or ""
-	local ok, reponse = pcall(function()
-		return HttpService:PostAsync(URL, HttpService:JSONEncode(donnees), Enum.HttpContentType.ApplicationJson)
-	end)
-	if not ok then return "Envoi impossible. Verifie les requetes HTTP du jeu et ton lien /exec." end
-	local okJson, r = pcall(function() return HttpService:JSONDecode(reponse) end)
-	if okJson and type(r) == "table" then return tostring(r.message or (r.ok and "C'est fait !" or "Apps Script a refuse.")) end
-	return "Recu par ton site, mais il manque le doPost cote Apps Script (voir pc-gaby-instructions.md), puis re-publie-le."
+  if not HttpService.HttpEnabled then
+    return "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."
+  end
+  donnees.team = joueur.Team and joueur.Team.Name or ""
+  local corps = HttpService:JSONEncode(donnees)
+  local okReq, reponse = pcall(function()
+    return HttpService:RequestAsync({Url = URL, Method = "POST", Headers = {["Content-Type"] = "application/json"}, Body = corps})
+  end)
+  if not okReq then
+    if tostring(reponse):lower():find("not enabled", 1, true) then
+      return "[" .. VERSION .. "] HTTP desactive dans le jeu : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."
+    end
+    return "[" .. VERSION .. "] Apps Script injoignable (requete refusee avant reponse). Verifie les requetes HTTP du jeu."
+  end
+  -- Google repond souvent par une redirection 302 vers script.googleusercontent.com :
+  -- on la suit nous-memes en GET. Le code d'acces reste dans le corps du POST, jamais dans une URL ni un log.
+  local suivi = 0
+  while reponse and (reponse.StatusCode == 301 or reponse.StatusCode == 302 or reponse.StatusCode == 303 or reponse.StatusCode == 307 or reponse.StatusCode == 308) and suivi < 3 do
+    local lieu = reponse.Headers and (reponse.Headers.Location or reponse.Headers.location)
+    if not lieu then break end
+    suivi = suivi + 1
+    local ok2, rep2 = pcall(function() return HttpService:RequestAsync({Url = lieu, Method = "GET"}) end)
+    if not ok2 then return "[" .. VERSION .. "] Apps Script injoignable apres la redirection Google." end
+    reponse = rep2
+  end
+  if not reponse or not reponse.Body or reponse.Body == "" then
+    return "[" .. VERSION .. "] Reponse vide d'Apps Script (HTTP " .. tostring(reponse and reponse.StatusCode) .. ")."
+  end
+  local okJson, decode = pcall(function() return HttpService:JSONDecode(reponse.Body) end)
+  if not okJson or type(decode) ~= "table" then
+    return "[" .. VERSION .. "] Apps Script a repondu (HTTP " .. tostring(reponse.StatusCode) .. ") mais pas en JSON : doPost absent ou deploiement pas a jour cote Apps Script."
+  end
+  print("[PC Gaby] " .. VERSION .. " : reponse Apps Script recue (HTTP " .. tostring(reponse.StatusCode) .. ").")
+  return "[" .. VERSION .. "] " .. tostring(decode.message or (decode.ok and "Connexion reussie." or "Refuse par Apps Script."))
 end
 pont.OnServerInvoke = function(joueur, action, a, b)
 	if not dansLaTeam(joueur) then return "Acces refuse : reserve a la team GA | Garagiste." end
@@ -113,20 +139,16 @@ pont.OnServerInvoke = function(joueur, action, a, b)
 		if employe == "" or code == "" then return "Ecris le nom de l'employe et le code d'acces." end
 		return envoyer(joueur, {action = "connexion", employe = employe, code = code})
 	end
-	if action == "demande" then
-		local texte = tostring(a or ""):sub(1, 500)
-		if texte == "" then return "Ecris ta demande avant de l'envoyer." end
-		return envoyer(joueur, {action = "demande", texte = texte})
-	end
 	return "Action inconnue."
 end
-print("[PC Gaby] Serveur pret, reserve GA | Garagiste. Clique l'ecran ou touche E pres du PC.")
+print("[PC Gaby] Serveur " .. VERSION .. " pret, reserve GA | Garagiste. Clique l'ecran ou touche E pres du PC.")
 ]==]
 local SOURCE_CLIENT = [==[
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local joueur = Players.LocalPlayer
 local TEAM = "GA | Garagiste"
+local VERSION = "v2 connexion seule"
 local pont = ReplicatedStorage:WaitForChild("PontGabyAutoService", 30)
 local ouvrirEvent = ReplicatedStorage:WaitForChild("PcGabyOuvrir", 30)
 local function dansLaTeam() return joueur.Team ~= nil and joueur.Team.Name == TEAM end
@@ -135,6 +157,16 @@ local function creer(classe, parent, proprietes)
 	for k, v in pairs(proprietes or {}) do o[k] = v end
 	o.Parent = parent
 	return o
+end
+-- Si une ancienne fenetre (avec le champ demande) traine encore, on l'enleve.
+for _, autre in ipairs(joueur:WaitForChild("PlayerGui"):GetChildren()) do
+  if autre:IsA("ScreenGui") and autre.Name ~= "PcGabyAutoService" then
+    local estAncienne = false
+    for _, d in ipairs(autre:GetDescendants()) do
+      if (d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox")) and (d.Text:find("Demande a envoyer", 1, true) or d.Text:find("ENVOYER LA DEMANDE", 1, true)) then estAncienne = true end
+    end
+    if estAncienne then print("[PC Gaby] " .. VERSION .. " : ancienne fenetre enlevee (" .. autre.Name .. ")") autre:Destroy() end
+  end
 end
 local ancien = joueur:WaitForChild("PlayerGui"):FindFirstChild("PcGabyAutoService")
 if ancien then ancien:Destroy() end
@@ -156,6 +188,7 @@ local function texte(txt, pos, taille, couleur, gras)
 end
 texte("GABY AUTO SERVICE", UDim2.fromOffset(20, 24), UDim2.fromOffset(480, 40), Color3.fromRGB(200, 30, 40), true).TextSize = 30
 texte("Connexion - GA | Garagiste", UDim2.fromOffset(20, 72), UDim2.fromOffset(480, 32), nil, true).TextSize = 22
+texte(VERSION, UDim2.fromOffset(20, 488), UDim2.fromOffset(480, 22), Color3.fromRGB(150, 160, 175)).TextSize = 13
 local fermer = creer("TextButton", fond, {Text = "X", Position = UDim2.fromOffset(468, 10), Size = UDim2.fromOffset(42, 42),
 	BackgroundColor3 = Color3.fromRGB(230, 230, 230), Font = Enum.Font.GothamBold, TextSize = 20})
 creer("UICorner", fermer, {CornerRadius = UDim.new(0, 10)})
@@ -230,16 +263,44 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Teams = game:GetService("Teams")
-local function enlever(parent, nom)
-	local o = parent:FindFirstChild(nom)
-	if o then o:Destroy() end
+-- Nettoyage renforce : pas seulement PcGabyServeur/PcGabyClient, mais aussi les
+-- anciens scripts Gaby copies a la main sous d'autres noms (eux recreaient
+-- l'ancienne fenetre avec le champ demande). On ne touche qu'aux scripts dont
+-- le code contient un marqueur Gaby evident, et on annonce chaque retrait.
+local nbEnleves = 0
+local function enlever(objet, raison)
+  print("[PC Gaby] v2 : enleve " .. objet:GetFullName() .. " (" .. objet.ClassName .. ", " .. raison .. ")")
+  objet:Destroy()
+  nbEnleves = nbEnleves + 1
 end
--- On remplace l'ancienne version qui ne marchait pas
+local MARQUEURS = {"PontGabyAutoService", "PcGabyOuvrir", "PcGabyAutoService", "ENVOYER LA DEMANDE", "Demande a envoyer", "GABY AUTO SERVICE"}
+local function estAncienGaby(objet)
+  if not objet:IsA("LuaSourceContainer") then return false end
+  local okSrc, src = pcall(function() return objet.Source end)
+  if not okSrc or type(src) ~= "string" then return false end
+  if src:find("INSTALLATEUR AUTOMATIQUE", 1, true) or src:find("SOURCE_SERVEUR", 1, true) then return false end
+  for _, m in ipairs(MARQUEURS) do if src:find(m, 1, true) then return true end end
+  return false
+end
 local scriptsJoueur = StarterPlayer:WaitForChild("StarterPlayerScripts")
-enlever(ServerScriptService, "PcGabyServeur")
-enlever(scriptsJoueur, "PcGabyClient")
-enlever(ReplicatedStorage, "PontGabyAutoService")
-enlever(ReplicatedStorage, "PcGabyOuvrir")
+local aEnlever = {}
+for _, zone in ipairs({ServerScriptService, game:GetService("ServerStorage"), game:GetService("StarterGui"), scriptsJoueur}) do
+  for _, objet in ipairs(zone:GetDescendants()) do
+    if objet.Name == "PcGabyServeur" or objet.Name == "PcGabyClient" then
+      table.insert(aEnlever, {objet, "ancienne installation"})
+    elseif estAncienGaby(objet) then
+      table.insert(aEnlever, {objet, "ancien script Gaby copie a la main"})
+    elseif objet:IsA("ScreenGui") and objet.Name == "PcGabyAutoService" then
+      table.insert(aEnlever, {objet, "ancienne fenetre"})
+    end
+  end
+end
+for _, paire in ipairs(aEnlever) do if paire[1].Parent then enlever(paire[1], paire[2]) end end
+for _, nom in ipairs({"PcGabyOuvrir", "PontGabyAutoService"}) do
+  local vieux = ReplicatedStorage:FindFirstChild(nom)
+  if vieux then enlever(vieux, "ancien pont, recree proprement") end
+end
+if nbEnleves == 0 then print("[PC Gaby] v2 : aucun ancien script Gaby trouve.") end
 local serveur = Instance.new("Script")
 serveur.Name = "PcGabyServeur"
 serveur.Source = SOURCE_SERVEUR
@@ -277,7 +338,8 @@ for _, o in ipairs(game:GetService("Workspace"):GetDescendants()) do
 		if ok then trouvees += 1 end
 	end
 end
-print("[PC Gaby] INSTALLE ! Pieces de PC trouvees : " .. trouvees)
+print("[PC Gaby] INSTALLE v2 connexion seule ! Pieces de PC trouvees : " .. trouvees .. " - anciens scripts/fenetres enleves : " .. nbEnleves .. " (detail ci-dessus). Fenetre 520x520 sans champ demande, mention 'v2 connexion seule' en bas.")
+print("[PC Gaby] Requetes HTTP du jeu : " .. (game:GetService("HttpService").HttpEnabled and "activees." or "DESACTIVEES : Parametres du jeu > Securite > Autoriser les requetes HTTP, puis republie."))
 print("[PC Gaby] Maintenant : publie le jeu (Fichier > Publier), joue en team GA | Garagiste, clique l'ecran OU touche E pres du PC.")
 if trouvees == 0 then
 	warn("[PC Gaby] Aucune piece de PC reconnue : renomme le modele de ton PC en PC, puis relance la meme ligne.")
